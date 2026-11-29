@@ -1665,7 +1665,7 @@ export default function App() {
             About your data: AI Analysis sends your CV text to OpenRouter to be
             processed by the model provider behind it, and that text is not stored by
             Screening CV. Please read the{' '}
-            <a href="/privacy.html">Privacy Policy</a> before redeeming a token.
+            <a href="/privacy-en.html">Privacy Policy</a> before redeeming a token.
           </p>
         </>
       ) : (
@@ -2598,7 +2598,7 @@ export default function App() {
             </p>
           )}
           <p className="footer-links">
-            <a href="/privacy.html">{t.privacyLink}</a>
+            <a href={lang === 'en' ? '/privacy-en.html' : '/privacy.html'}>{t.privacyLink}</a>
             <span aria-hidden="true"> • </span>
             <a href="/terms.html">{t.termsLink}</a>
           </p>
