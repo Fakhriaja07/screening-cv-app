@@ -1078,6 +1078,50 @@ img {
   margin-top: 3px;
   font-size: 13.5px;
 }
+/* Baris ringkas Kekuatan: seluruh baris adalah tombol buka/tutup detail. */
+.strength-row {
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+.strength-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 13px;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.strength-toggle .check-icon {
+  margin-top: 0;
+}
+.strength-title {
+  flex: 1;
+  min-width: 0;
+}
+.strength-chev {
+  flex-shrink: 0;
+  display: flex;
+  color: var(--faint);
+}
+.strength-chev svg {
+  transition: transform 0.15s ease;
+}
+.strength-chev.open svg {
+  transform: rotate(180deg);
+}
+.strength-detail {
+  margin: 0;
+  padding: 0 13px 11px 47px;
+  font-size: 13.5px;
+}
 .card-hint {
   margin: -6px 0 14px;
   font-size: 13.5px;

@@ -2104,6 +2104,27 @@ check(
   'tidak ada lagi tombol salin, unduh .txt, atau handler cetak di App.tsx',
 )
 check(
+  'Tampilan hasil: bagian Kekuatan memakai baris ringkas StrengthRow (keputusan 2026-11-29)',
+  appTsxText.includes('function StrengthRow') &&
+    appTsxText.includes('result.strengths.map((c) => <StrengthRow') &&
+    !appTsxText.includes('result.strengths.map((c) => <CheckRow'),
+  'daftar Kekuatan tidak lagi dirender sebagai kartu penuh CheckRow',
+)
+check(
+  'Tampilan hasil: detail Kekuatan tersembunyi sampai baris dibuka, teks detail tetap check.message',
+  appTsxText.includes('className="strength-toggle"') &&
+    appTsxText.includes('aria-expanded={open}') &&
+    appTsxText.includes('{open && (') &&
+    appTsxText.includes('className="strength-detail" id={detailId}>{check.message}</p>'),
+  'baris Kekuatan adalah tombol aria-expanded; kalimat detail yang sama dirender hanya saat terbuka',
+)
+check(
+  'Tampilan hasil: baris ringkas Kekuatan punya target sentuh >= 44px di App.css',
+  appCssText.includes('.strength-toggle') &&
+    appCssText.includes('min-height: 44px'),
+  'gaya .strength-toggle menjaga target sentuh minimum 44px',
+)
+check(
   'Laporan: satu tombol Unduh Laporan (PDF) di kartu AI, unduh langsung',
   appTsxText.includes('Unduh Laporan (PDF)') &&
     appTsxText.includes('ai-report-actions') &&

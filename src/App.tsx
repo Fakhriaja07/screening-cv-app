@@ -435,19 +435,35 @@ function ScoreRing({ score, size = 150 }: { score: number; size?: number }) {
   )
 }
 
-function CheckRow({ check, lang = 'id' }: { check: CheckItem; lang?: Lang }) {
+// Baris ringkas bagian Kekuatan (keputusan pengguna 2026-11-29): daftar kartu
+// penuh terlalu panjang, jadi yang selalu tampil hanya ikon + judul + meta
+// poin. Kalimat detailnya TIDAK berubah isinya — teks yang sama persis,
+// hanya disembunyikan sampai barisnya dibuka (klik/ketuk/Enter/Spasi).
+// Semua baris mulai dalam keadaan tertutup.
+function StrengthRow({ check, lang = 'id' }: { check: CheckItem; lang?: Lang }) {
+  const [open, setOpen] = useState(false)
+  const detailId = `strength-detail-${check.id}`
   return (
-    <li className={`check-row status-${check.status}`}>
-      <span className="check-icon">
-        {check.status === 'baik' ? <Icon d={I.check} size={15} /> : <Icon d={I.alert} size={15} />}
-      </span>
-      <div className="check-body">
-        <div className="check-head">
-          <strong>{check.title}</strong>
-          <span className="check-meta">{check.aspect} • {check.score}/{check.max} {lang === 'en' ? 'points' : 'poin'}</span>
-        </div>
-        <p>{check.message}</p>
-      </div>
+    <li className={`check-row strength-row status-${check.status}`}>
+      <button
+        type="button"
+        className="strength-toggle"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-controls={detailId}
+      >
+        <span className="check-icon">
+          {check.status === 'baik' ? <Icon d={I.check} size={15} /> : <Icon d={I.alert} size={15} />}
+        </span>
+        <strong className="strength-title">{check.title}</strong>
+        <span className="check-meta">{check.aspect} • {check.score}/{check.max} {lang === 'en' ? 'points' : 'poin'}</span>
+        <span className={`strength-chev${open ? ' open' : ''}`} aria-hidden="true">
+          <Icon d={I.chev} size={16} />
+        </span>
+      </button>
+      {open && (
+        <p className="strength-detail" id={detailId}>{check.message}</p>
+      )}
     </li>
   )
 }
@@ -2078,7 +2094,7 @@ export default function App() {
                 <div className="card">
                   <h3><Icon d={I.check} size={18} /> {t.strengthsTitle}</h3>
                   <ul className="check-list">
-                    {result.strengths.map((c) => <CheckRow key={c.id} check={c} lang={lang} />)}
+                    {result.strengths.map((c) => <StrengthRow key={c.id} check={c} lang={lang} />)}
                   </ul>
                 </div>
               )}
