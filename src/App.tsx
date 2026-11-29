@@ -190,7 +190,6 @@ const UI_TEXT = {
     redeemBtn: 'Tukarkan Kode',
     privacyLink: 'Kebijakan Privasi',
     termsLink: 'Syarat & Ketentuan',
-    articleLink: 'Artikel: Kesalahan CV Fresh Graduate',
   },
   en: {
     navAnalyze: 'Analyze CV',
@@ -324,7 +323,6 @@ const UI_TEXT = {
     // dengan jujur (audit 2026-11-29), seperti pasangan privasi yang
     // memang sudah dwibahasa.
     termsLink: 'Terms & Conditions (in Indonesian)',
-    articleLink: 'Article: Common Fresh Graduate CV Mistakes',
   },
 } as const
 
@@ -2431,9 +2429,6 @@ export default function App() {
             <a href={lang === 'en' ? '/privacy-en.html' : '/privacy.html'}>{t.privacyLink}</a>
             <span aria-hidden="true"> • </span>
             <a href="/terms.html">{t.termsLink}</a>
-          </p>
-          <p className="footer-links">
-            <a href="/artikel/kesalahan-cv-fresh-graduate.html">{t.articleLink}</a>
           </p>
         </div>
       </footer>

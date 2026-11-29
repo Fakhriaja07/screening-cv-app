@@ -2338,13 +2338,14 @@ const sitemapText = readFileSync(
   'utf8',
 )
 check(
-  'Artikel SEO: URL artikel terdaftar di sitemap + tertaut dari footer beranda',
+  'Artikel SEO: URL artikel terdaftar di sitemap; tautan footer sudah dihapus (keputusan pengguna 2026-11-29)',
   sitemapText.includes(
     'https://screening-cv-app.vercel.app/artikel/kesalahan-cv-fresh-graduate.html',
   ) &&
-    appTsxText.includes('/artikel/kesalahan-cv-fresh-graduate.html') &&
-    appTsxText.includes('Artikel: Kesalahan CV Fresh Graduate'),
-  'sitemap.xml memuat URL artikel; footer memuat tautannya',
+    !appTsxText.includes('/artikel/kesalahan-cv-fresh-graduate.html') &&
+    !appTsxText.includes('Artikel: Kesalahan CV Fresh Graduate') &&
+    !appTsxText.includes('articleLink'),
+  'sitemap.xml tetap memuat URL artikel; footer tidak lagi menautkannya',
 )
 
 // ---------- Uji penanda selaras prioritas perbaikan (2026-11-24) ----------
