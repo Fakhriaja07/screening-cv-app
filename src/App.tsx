@@ -71,7 +71,6 @@ const UI_TEXT = {
     heroSub:
       'Unggah atau tempel CV-mu di sini, lalu lihat skornya: 0–100 dari 6 aspek lewat 27 pemeriksaan. Kamu juga dapat daftar bagian yang perlu diperbaiki, jadi tahu harus mulai dari mana. Ada deskripsi lowongannya? Tempel sekalian — kecocokan CV-mu dengan lowongan itu ikut dinilai.',
     heroStart: 'Mulai Analisis',
-    heroSample: 'Coba CV Contoh',
     statPoints: 'total poin',
     statAspects: 'aspek dinilai',
     statChecks: 'pemeriksaan',
@@ -129,7 +128,6 @@ const UI_TEXT = {
       'Tempel deskripsi lowongan untuk mengecek kecocokan kata kunci dengan CV-mu.',
     step3: 'Lihat hasil',
     analyzeBtn: 'Analisis CV',
-    sampleBtn: 'Coba CV Contoh',
     resetBtn: 'Reset',
     emptyTitle: 'Hasil analisismu akan muncul di sini',
     emptyItems: [
@@ -221,7 +219,6 @@ const UI_TEXT = {
     heroSub:
       "Upload or paste your CV here and see its score: 0–100 across 6 aspects and 27 checks. You'll also get a list of what to fix, so you know exactly where to start. Got the job posting? Paste it too — how well your CV matches it gets scored as well.",
     heroStart: 'Start Analysis',
-    heroSample: 'Try a Sample CV',
     statPoints: 'total points',
     statAspects: 'aspects assessed',
     statChecks: 'checks',
@@ -279,7 +276,6 @@ const UI_TEXT = {
       "Paste the job description to check how well its keywords match your CV.",
     step3: 'See your results',
     analyzeBtn: 'Analyze CV',
-    sampleBtn: 'Try a Sample CV',
     resetBtn: 'Reset',
     emptyTitle: 'Your analysis results will appear here',
     emptyItems: [
@@ -1174,13 +1170,6 @@ export default function App() {
     setPrevEntry(null)
   }
 
-  function handleSample() {
-    setCvText(SAMPLE_CV)
-    setFileName('')
-    setFileText('')
-    setError('')
-  }
-
   function handleReset() {
     // Batalkan secara logis analisis AI yang mungkin masih berjalan:
     // hasilnya akan dibuang saat tiba (lihat handleAiAnalyze).
@@ -1730,9 +1719,6 @@ export default function App() {
           <p className="hero-sub">{t.heroSub}</p>
           <div className="hero-actions">
             <a className="btn btn-primary" href="#analisis"><Icon d={I.chart} size={18} /> {t.heroStart}</a>
-            <button className="btn btn-ghost" type="button" onClick={handleSample}>
-              <Icon d={I.file} size={18} /> {t.heroSample}
-            </button>
           </div>
           <p className="hero-note">
             <Icon d={I.check} size={15} />
@@ -1875,9 +1861,6 @@ export default function App() {
           <div className="form-actions">
             <button className="btn btn-primary btn-lg" type="button" onClick={handleAnalyze}>
               <Icon d={I.search} size={18} /> {t.analyzeBtn}
-            </button>
-            <button className="btn btn-secondary" type="button" onClick={handleSample}>
-              {t.sampleBtn}
             </button>
             <button className="btn btn-plain" type="button" onClick={handleReset}>
               <Icon d={I.refresh} size={16} /> {t.resetBtn}

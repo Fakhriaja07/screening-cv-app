@@ -1,5 +1,6 @@
 // CV contoh bawaan: CV Bahasa Indonesia yang memang kuat,
-// dipakai tombol "Coba CV Contoh". Dengan penilaian berbasis aspek
+// dipakai sisi "Sesudah" pada section demo "Lihat Contoh Hasil"
+// dan sebagai CV patokan kuat di suite uji. Dengan penilaian berbasis aspek
 // (2026-11-19) skornya 96/100 — kehilangan poin pada aspek sertifikasi
 // (belum ada bagian sertifikasi/pelatihan) dan bahasa (bahasa asing hanya
 // disebut sebagai skill, tanpa bagian/tingkat kemahiran tersendiri).
