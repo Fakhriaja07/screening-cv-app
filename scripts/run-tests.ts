@@ -2213,7 +2213,7 @@ check(
   appTsxText.includes('Perbaikan Lengkap dari AI') &&
     appTsxText.includes('aiResult.perbaikanLengkap') &&
     appTsxText.includes('buildAiFixContext') &&
-    appTsxText.includes('tokenmu tidak hangus') &&
+    appTsxText.includes('token tidak hangus') &&
     appTsxText.includes('bukan langganan'),
   'bagian baru dirender dari aiResult.perbaikanLengkap; teks nilai jual + garansi token ada di kartu AI',
 )
@@ -2786,7 +2786,7 @@ check(
   !appTsxText.includes('per analisis</strong> lewat') &&
     appTsxText.includes('sekali analisis, <strong>bukan langganan</strong>') &&
     appTsxText.includes('print + fotokopi CV') &&
-    appTsxText.includes('tokenmu tidak hangus') &&
+    appTsxText.includes('token tidak hangus') &&
     appTsxText.includes('FAKHRI, DIGITAL &amp; KREATIF'),
   'pesan harga satu kali di pay-intro; janji token tidak hangus tetap di paragraf kepala',
 )
@@ -3949,7 +3949,7 @@ check(
 )
 check(
   'Bahasa AI: kartu AI menyebut bahasa hasil mengikuti bahasa CV',
-  appTsxText.includes('Bahasa hasil analisis mengikuti bahasa CV-mu'),
+  appTsxText.includes('Bahasa hasil mengikuti bahasa CV-mu'),
   'satu baris jujur di paragraf kepala kartu Analisis AI',
 )
 // Handler sungguhan dengan fetch distub: CV Inggris harus mengirim

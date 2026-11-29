@@ -1818,13 +1818,6 @@ export default function App() {
                   <li key={item}><Icon d={I.check} size={15} /> {item}</li>
                 ))}
               </ul>
-              <p className="empty-hint">
-                {lang === 'en' ? (
-                  <>Fill in the form, then click <strong>Analyze CV</strong>.</>
-                ) : (
-                  <>Isi form di samping lalu klik <strong>Analisis CV</strong>.</>
-                )}
-              </p>
             </div>
           ) : (
             <>
@@ -2242,35 +2235,38 @@ export default function App() {
               <div className="card ai-card">
                 <h3><Icon d={I.spark} size={18} /> {t.aiTitle} <span className="paid-chip">{t.paidChip}</span></h3>
                 {lang === 'en' ? (
-                  <p>
-                    Want deeper advice than the score above? The AI reads your CV
-                    qualitatively: it rewrites your experience points, shows how you fall
-                    short against the job posting, and gives a sample profile summary. If
-                    you filled in a target position, the discussion is tailored to that
-                    position. Most importantly, the AI <strong>writes a complete fixed
-                    version for every one of your fix priorities</strong> — finished text
-                    you can copy straight into your CV, not just generic examples. This
-                    section is separate and <strong>does not change your main
-                    score</strong>. And <strong>your token is only used when the analysis
-                    succeeds — if the AI fails, your token is not lost.</strong> The
-                    analysis results follow the language of your CV: an English CV is
-                    discussed in English, an Indonesian CV in Indonesian.
-                  </p>
+                  <>
+                    <p>
+                      Want deeper advice than the score above? The AI reads your CV,
+                      rewrites your experience points, points out its shortcomings, and
+                      drafts a sample profile summary. If you filled in a target
+                      position, the discussion is tailored to that position.
+                    </p>
+                    <p>
+                      For each of your fix priorities, the AI writes the fixed version
+                      through to finished text — ready to copy into your CV, not a
+                      generic example. This section does not change your main score.
+                      Your token is only used when the analysis succeeds; if the AI
+                      fails, your token is not lost. The results follow the language
+                      of your CV.
+                    </p>
+                  </>
                 ) : (
-                  <p>
-                    Mau saran yang lebih dalam dari skor di atas? AI membaca CV-mu secara
-                    kualitatif: menulis ulang poin pengalamanmu, menunjukkan kekurangan
-                    terhadap lowongan, dan memberi contoh ringkasan profil. Bila posisi
-                    target terisi, pembahasannya disesuaikan untuk posisi itu. Yang
-                    terpenting, AI <strong>menuliskan versi perbaikan lengkap untuk semua
-                    prioritas perbaikanmu</strong> — dalam bentuk jadi yang siap disalin
-                    ke CV, bukan sekadar contoh umum. Bagian ini terpisah dan{' '}
-                    <strong>tidak mengubah skor utama</strong>. Dan <strong>token hanya terpakai
-                    bila analisis berhasil — kalau AI gagal, tokenmu tidak hangus.</strong>{' '}
-                    Bahasa hasil analisis mengikuti bahasa CV-mu: CV berbahasa Inggris
-                    dibahas dalam bahasa Inggris, CV berbahasa Indonesia dalam bahasa
-                    Indonesia.
-                  </p>
+                  <>
+                    <p>
+                      Mau saran yang lebih dalam dari skor di atas? AI membaca CV-mu,
+                      menulis ulang poin pengalamanmu, menunjukkan kekurangannya, dan
+                      menyusun contoh ringkasan profil. Bila posisi target terisi,
+                      bahasannya disesuaikan untuk posisi itu.
+                    </p>
+                    <p>
+                      Untuk setiap prioritas perbaikanmu, AI menuliskan versi
+                      perbaikannya sampai jadi — siap disalin ke CV-mu, bukan contoh
+                      umum. Bagian ini tidak mengubah skor utama. Tokenmu hanya
+                      terpotong bila analisis berhasil; kalau AI gagal,
+                      token tidak hangus. Bahasa hasil mengikuti bahasa CV-mu.
+                    </p>
+                  </>
                 )}
 
                 {aiCredits > 0 ? (
@@ -2385,8 +2381,8 @@ export default function App() {
                     </ol>
                     <p className="thinking-note">
                       {lang === 'en'
-                        ? 'A thorough analysis usually takes 1–2 minutes. When the AI service is busy, it can take longer — the stages above show how far along it is. Your token is only used if the analysis succeeds.'
-                        : 'Analisis mendalam biasanya butuh 1–2 menit. Saat layanan AI sedang sibuk, prosesnya bisa lebih lama — tahapan di atas menunjukkan prosesnya sudah sampai mana. Tokenmu hanya terpakai bila analisis berhasil.'}
+                        ? 'A thorough analysis usually takes 1–2 minutes. When the AI service is busy, it can take longer. Your token is only used if the analysis succeeds.'
+                        : 'Analisis mendalam biasanya butuh 1–2 menit. Saat layanan AI sedang sibuk, prosesnya bisa lebih lama. Tokenmu hanya terpakai bila analisis berhasil.'}
                     </p>
                   </div>
                 ) : aiRunDone ? (

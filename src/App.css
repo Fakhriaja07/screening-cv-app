@@ -893,9 +893,6 @@ img {
   flex-shrink: 0;
   margin-top: 3px;
 }
-.empty-hint {
-  margin-top: 16px;
-}
 .result-top {
   display: flex;
   gap: 22px;
