@@ -129,6 +129,8 @@ const UI_TEXT = {
       `Skor relevansi mengikuti posisi: ${role} — posisi lain tetap dirinci di bawah.`,
     winnerNoteTwo: (summaryRole: string, experienceRole: string) =>
       `Skor relevansi ringkasan mengikuti posisi: ${summaryRole}; relevansi pengalaman mengikuti posisi: ${experienceRole} — posisi lain tetap dirinci di bawah.`,
+    winnerNoteSingle: (role: string) =>
+      `Skor relevansi dinilai untuk posisi: ${role}.`,
     jobDescLabel: 'Deskripsi lowongan',
     jobDescPlaceholder:
       'Tempel deskripsi lowongan untuk mengecek kecocokan kata kunci dengan CV-mu.',
@@ -273,6 +275,8 @@ const UI_TEXT = {
       `The relevance score follows the position: ${role} — the other positions are still broken down below.`,
     winnerNoteTwo: (summaryRole: string, experienceRole: string) =>
       `Summary relevance follows the position: ${summaryRole}; experience relevance follows the position: ${experienceRole} — the other positions are still broken down below.`,
+    winnerNoteSingle: (role: string) =>
+      `Relevance scores are assessed for the position: ${role}.`,
     jobDescLabel: 'Job description',
     jobDescPlaceholder:
       "Paste the job description to check how well its keywords match your CV.",
@@ -2003,26 +2007,36 @@ export default function App() {
                   <div className="alert alert-warn"><Icon d={I.alert} size={16} /> {result.roleWarning}</div>
                 )}
 
-                {/* Kejujuran best-match: bila >1 posisi dilamar, sebut
-                    posisi penentu skor relevansinya (per pemeriksaan
-                    bila pemenangnya berbeda). */}
-                {analyzedRoles.length > 1 &&
+                {/* Atribusi relevansi mengikuti jumlah posisi saat
+                    analisis berjalan: tepat 1 posisi memakai kalimat
+                    penilaian sederhana; >1 posisi menyebut posisi
+                    penentu skor relevansinya (per pemeriksaan bila
+                    pemenangnya berbeda) — kejujuran best-match. */}
+                {analyzedRoles.length >= 1 &&
                   (result.relevanceWinners.ringkasan || result.relevanceWinners.pengalaman) && (
                     <p className="winner-note">
-                      {result.relevanceWinners.ringkasan &&
-                      result.relevanceWinners.pengalaman &&
-                      result.relevanceWinners.ringkasan !== result.relevanceWinners.pengalaman
-                        ? t.winnerNoteTwo(
-                            historyRoleLabel(result.relevanceWinners.ringkasan, lang),
-                            historyRoleLabel(result.relevanceWinners.pengalaman, lang),
-                          )
-                        : t.winnerNote(
+                      {analyzedRoles.length === 1
+                        ? t.winnerNoteSingle(
                             historyRoleLabel(
                               (result.relevanceWinners.ringkasan ??
                                 result.relevanceWinners.pengalaman) as string,
                               lang,
                             ),
-                          )}
+                          )
+                        : result.relevanceWinners.ringkasan &&
+                            result.relevanceWinners.pengalaman &&
+                            result.relevanceWinners.ringkasan !== result.relevanceWinners.pengalaman
+                          ? t.winnerNoteTwo(
+                              historyRoleLabel(result.relevanceWinners.ringkasan, lang),
+                              historyRoleLabel(result.relevanceWinners.pengalaman, lang),
+                            )
+                          : t.winnerNote(
+                              historyRoleLabel(
+                                (result.relevanceWinners.ringkasan ??
+                                  result.relevanceWinners.pengalaman) as string,
+                                lang,
+                              ),
+                            )}
                     </p>
                   )}
               </div>
