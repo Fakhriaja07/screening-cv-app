@@ -69,7 +69,7 @@ const UI_TEXT = {
     heroTitleA: 'CV-mu sudah siap',
     heroTitleAccent: 'dikirim?',
     heroSub:
-      'Unggah atau tempel CV-mu di sini, lalu lihat skornya: 0–100 dari 6 aspek lewat 27 pemeriksaan. Kamu juga dapat daftar bagian yang perlu diperbaiki, jadi tahu harus mulai dari mana. Ada deskripsi lowongannya? Tempel sekalian, kecocokan CV-mu dengan lowongan itu ikut dinilai.',
+      'Unggah atau tempel CV-mu di sini, lalu lihat skornya: 0–100 dari 6 aspek lewat 27 pemeriksaan. Kamu juga dapat daftar bagian yang perlu diperbaiki, jadi tahu harus mulai dari mana. Ada deskripsi lowongannya? Tempel sekalian — kecocokan CV-mu dengan lowongan itu ikut dinilai.',
     heroStart: 'Mulai Analisis',
     heroSample: 'Coba CV Contoh',
     statPoints: 'total poin',
@@ -78,7 +78,7 @@ const UI_TEXT = {
     demoBadge: 'Contoh hasil analisis',
     demoTitle: 'Lihat Contoh Hasil',
     demoIntro:
-      'Ini dua CV contoh yang dinilai mesin yang sama persis dengan yang akan menilai CV-mu.',
+      'Dua CV contoh ini dinilai dengan mesin yang sama persis dengan yang akan menilai CV-mu.',
     demoBefore: 'Sebelum',
     demoAfter: 'Sesudah',
     demoNameBefore: 'CV contoh — seadanya',
@@ -89,9 +89,9 @@ const UI_TEXT = {
     demoCaption:
       'Selisihnya datang dari hal yang bisa kamu perbaiki juga: angka hasil kerja, kata kerja aksi, skill yang spesifik, dan kontak yang lengkap.',
     demoDisclaimer:
-      'Contoh bawaan situs, skornya dihitung langsung oleh mesin penilaian — bukan testimoni pengguna.',
+      'Contoh bawaan situs. Skornya dihitung langsung oleh mesin penilaian — bukan testimoni pengguna.',
     demoCta: 'Analisis CV-mu',
-    demoHint: 'Analisis standar gratis — tanpa daftar, dan CV tidak diunggah ke server.',
+    demoHint: 'Analisis standar gratis — tanpa daftar, dan CV-mu tidak diunggah ke server.',
     formTitle: 'Data CV',
     step1: 'Isi CV kamu',
     dropzoneStrong: 'Tarik & letakkan file CV di sini',
@@ -108,11 +108,11 @@ const UI_TEXT = {
     roleToggleLabel: 'Tampilkan atau sembunyikan pilihan pekerjaan',
     roleListLabel: 'Pilihan pekerjaan',
     roleEmpty:
-      'Tidak ada pilihan yang cocok — posisi yang kamu ketik tetap bisa dipakai apa adanya.',
+      'Tidak ada pilihan yang cocok. Posisi yang kamu ketik tetap bisa dipakai apa adanya.',
     roleMultiHint:
-      'Bisa sampai 3 posisi. Skor relevansi mengikuti posisi yang paling cocok; posisi lain tetap dirinci di bawah.',
+      'Bisa sampai 3 posisi. Skor relevansi mengikuti posisi yang paling cocok. Posisi lain tetap dirinci di bawah.',
     roleAddPlaceholder: 'Tambah posisi lain…',
-    roleLimitMsg: 'Maksimal 3 posisi — hapus salah satu posisi di atas untuk menggantinya.',
+    roleLimitMsg: 'Maksimal 3 posisi. Hapus salah satu posisi di atas untuk menggantinya.',
     roleDupMsg: 'Posisi itu sudah ada di pilihanmu.',
     winnerNote: (role: string) =>
       `Skor relevansi mengikuti posisi: ${role} — posisi lain tetap dirinci di bawah.`,
@@ -152,7 +152,7 @@ const UI_TEXT = {
     forRole: 'untuk',
     aspectsSame: 'Semua aspek sama seperti cek terakhir.',
     historyNote:
-      'Riwayat hanya menyimpan skor dan tanggal — tanpa teks CV — di perangkat ini saja (localStorage), tidak dikirim ke server.',
+      'Riwayat hanya menyimpan skor dan tanggal — tanpa teks CV. Riwayat tersimpan di perangkat ini saja (localStorage) dan tidak dikirim ke server.',
     clearHistory: 'Hapus riwayat',
     strengthsTitle: 'Kekuatan',
     prioritiesTitle: 'Prioritas Perbaikan',
@@ -185,7 +185,7 @@ const UI_TEXT = {
     aiRun: 'Analisis dengan AI',
     aiMinHint: 'Teks CV minimal 50 karakter untuk analisis AI.',
     aiTokenUsedElsewhere:
-      'Token terakhirmu terpakai oleh analisis di tab lain yang selesai lebih dulu, jadi hasil ini tidak ditampilkan.',
+      'Token terakhirmu sudah terpakai oleh analisis di tab lain yang selesai lebih dulu, jadi hasil ini tidak ditampilkan.',
     reportHint:
       'Laporan langsung terunduh sebagai berkas PDF — mencakup skor standar dan hasil Analisis AI.',
     thinkingTitle: 'Proses Berpikir AI',
@@ -239,7 +239,7 @@ const UI_TEXT = {
     demoCaption:
       'The difference comes from things you can fix too: numbers that show results, action verbs, specific skills, and complete contact details.',
     demoDisclaimer:
-      "Built-in samples — their scores are calculated live by the scoring engine, not user testimonials.",
+      "Built-in samples. Their scores are calculated live by the scoring engine — not user testimonials.",
     demoCta: 'Analyze Your CV',
     demoHint: 'The standard analysis is free — no sign-up, and your CV is never uploaded to a server.',
     formTitle: 'CV Details',
@@ -258,11 +258,11 @@ const UI_TEXT = {
     roleToggleLabel: 'Show or hide job options',
     roleListLabel: 'Job options',
     roleEmpty:
-      "No matching options — the position you typed can still be used exactly as written.",
+      "No matching options. The position you typed can still be used exactly as written.",
     roleMultiHint:
-      'You can pick up to 3 positions. The relevance score follows the best-matching one; the others are still broken down below.',
+      'You can pick up to 3 positions. The relevance score follows the best-matching one. The others are still broken down below.',
     roleAddPlaceholder: 'Add another position…',
-    roleLimitMsg: 'Maximum of 3 positions — remove one above to replace it.',
+    roleLimitMsg: 'Maximum of 3 positions. Remove one above to replace it.',
     roleDupMsg: 'That position is already in your selection.',
     winnerNote: (role: string) =>
       `The relevance score follows the position: ${role} — the other positions are still broken down below.`,
@@ -302,7 +302,7 @@ const UI_TEXT = {
     forRole: 'for',
     aspectsSame: 'Every aspect is the same as your last check.',
     historyNote:
-      'History only stores scores and dates — never your CV text — on this device only (localStorage). Nothing is sent to a server.',
+      'History only stores scores and dates — never your CV text. It is kept on this device only (localStorage) and is not sent to a server.',
     clearHistory: 'Clear history',
     strengthsTitle: 'Strengths',
     prioritiesTitle: 'Top Fixes',
@@ -1502,20 +1502,20 @@ export default function App() {
       {lang === 'en' ? (
         <p className="pay-intro">
           AI Analysis costs <strong>{formatRupiah(AI_PRICE)} per analysis</strong> — a
-          single analysis, <strong>not a subscription</strong>, cheaper than printing
-          and photocopying your CV once. The standard analysis (the score and fix
-          suggestions above) stays free. Pay by scanning this QRIS code with any
-          payment app (GoPay, OVO, DANA, mobile banking, and others). Make sure the
-          merchant name shown is <strong>FAKHRI, DIGITAL &amp; KREATIF</strong>.
+          single analysis, <strong>not a subscription</strong>. It is cheaper than
+          printing and photocopying your CV once. The standard analysis (the score
+          and fix suggestions above) stays free. Pay by scanning this QRIS code with
+          any payment app (GoPay, OVO, DANA, mobile banking, and others). Make sure
+          the merchant name shown is <strong>FAKHRI, DIGITAL &amp; KREATIF</strong>.
         </p>
       ) : (
         <p className="pay-intro">
           Analisis AI berbayar <strong>{formatRupiah(AI_PRICE)} per analisis</strong> —
-          sekali analisis, <strong>bukan langganan</strong>, lebih murah dari sekali
-          print + fotokopi CV. Analisis standar (skor dan saran perbaikan di atas)
-          tetap gratis. Bayar dengan memindai QRIS berikut dari aplikasi pembayaran
-          apa pun (GoPay, OVO, DANA, m-banking, dan lainnya). Pastikan nama merchant
-          yang muncul adalah <strong>FAKHRI, DIGITAL &amp; KREATIF</strong>.
+          sekali analisis, <strong>bukan langganan</strong>. Harganya lebih murah dari
+          sekali print + fotokopi CV. Analisis standar (skor dan saran perbaikan di
+          atas) tetap gratis. Bayar dengan memindai QRIS berikut dari aplikasi
+          pembayaran apa pun (GoPay, OVO, DANA, m-banking, dan lainnya). Pastikan
+          nama merchant yang muncul adalah <strong>FAKHRI, DIGITAL &amp; KREATIF</strong>.
         </p>
       )}
       {qrisError ? (
@@ -1533,17 +1533,17 @@ export default function App() {
           Pay exactly <strong>{formatRupiah(amountForCode(pendingCode))}</strong>
           <span>
             The amount already includes the unique code <strong>{pendingCode}</strong>{' '}
-            in the last two digits — it helps the admin match your payment in the
-            merchant history, so please do not round it.
+            in the last two digits. The code helps the admin match your payment in
+            the merchant history — so please do not round it.
           </span>
         </p>
       ) : (
         <p className="pay-amount">
           Bayar tepat <strong>{formatRupiah(amountForCode(pendingCode))}</strong>
           <span>
-            Nominal sudah termasuk kode unik <strong>{pendingCode}</strong> di dua
-            digit terakhir — kode unik membantu admin mencocokkan pembayaranmu di
-            riwayat merchant, jadi jangan dibulatkan.
+            Nominal ini sudah termasuk kode unik <strong>{pendingCode}</strong> di
+            dua digit terakhir. Kode unik itu membantu admin mencocokkan
+            pembayaranmu di riwayat merchant — jadi jangan dibulatkan.
           </span>
         </p>
       )}
@@ -1554,8 +1554,8 @@ export default function App() {
             {formatRupiah(amountForCode(pendingCode))}.
           </li>
           <li>
-            Contact the admin and send your payment proof — once it is verified, the
-            admin will give you <strong>1 token code</strong>.
+            Contact the admin and send your payment proof. Once it is verified,
+            the admin will give you <strong>1 token code</strong>.
             {ADMIN_CONTACT_URL ? (
               <>
                 {' '}
@@ -1579,7 +1579,7 @@ export default function App() {
             {formatRupiah(amountForCode(pendingCode))}.
           </li>
           <li>
-            Hubungi admin dan kirim bukti pembayaranmu — setelah terverifikasi,
+            Hubungi admin dan kirim bukti pembayaranmu. Setelah terverifikasi,
             admin akan memberikan <strong>1 kode token</strong> untukmu.
             {ADMIN_CONTACT_URL ? (
               <>
@@ -1635,28 +1635,29 @@ export default function App() {
       {lang === 'en' ? (
         <>
           <p className="pay-note">
-            Tokens are issued by the admin after your payment is verified from the
-            proof you send — this site cannot check QRIS payments automatically. One
-            code is worth 1 token (1 AI Analysis).
+            Your token code is issued by the admin once your payment is verified
+            from the proof you send, because this site cannot check QRIS payments
+            automatically. One code is worth 1 token (1 AI Analysis).
           </p>
           <p className="pay-note">
-            About your data: AI Analysis sends your CV text to OpenRouter to be
-            processed by the model provider behind it, and that text is not stored by
-            Screening CV. Please read the{' '}
+            About your data: your CV text is sent to OpenRouter to be analyzed
+            and processed by the model provider behind it. That text is not
+            stored by Screening CV. Please read the{' '}
             <a href="/privacy-en.html">Privacy Policy</a> before redeeming a token.
           </p>
         </>
       ) : (
         <>
           <p className="pay-note">
-            Token diterbitkan oleh admin setelah pembayaranmu terverifikasi dari
-            bukti yang kamu kirim — situs tidak dapat memeriksa pembayaran QRIS
-            secara otomatis. Satu kode berlaku untuk 1 token (1 kali Analisis AI).
+            Kode token diterbitkan oleh admin setelah pembayaranmu terverifikasi
+            dari bukti pembayaran yang kamu kirim, karena situs tidak bisa
+            memeriksa pembayaran QRIS secara otomatis. Satu kode berlaku untuk
+            1 token (1 kali Analisis AI).
           </p>
           <p className="pay-note">
-            Soal datamu: Analisis AI mengirim teks CV-mu ke OpenRouter untuk
-            diproses oleh penyedia model di belakangnya, dan teks itu tidak
-            disimpan oleh Screening CV. Baca{' '}
+            Soal datamu: teks CV-mu dikirim ke OpenRouter untuk dianalisis dan
+            diproses oleh penyedia model di baliknya. Teks itu tidak disimpan
+            oleh Screening CV. Baca{' '}
             <a href="/privacy.html">Kebijakan Privasi</a> sebelum menukar token.
           </p>
         </>
@@ -2121,15 +2122,15 @@ export default function App() {
                         ) : (
                           <p className="aspect-deltas-note">
                             {lang === 'en'
-                              ? 'The target position differs from your last check, so the score difference and per-aspect comparison are not shown — the two scores were calculated for different positions.'
-                              : 'Posisi targetnya berbeda dari cek terakhir, jadi selisih skor dan perbandingan per aspek tidak ditampilkan — kedua skor dihitung untuk posisi yang berbeda.'}
+                              ? 'The target position differs from your last check, so the score comparison and per-aspect differences are not shown. The two scores were calculated for different positions.'
+                              : 'Posisi targetnya berbeda dari cek terakhir, jadi perbandingan skor dan selisih per aspek tidak ditampilkan. Kedua skor dihitung untuk posisi yang berbeda.'}
                           </p>
                         )}
                         {compositionChanged && (
                           <p className="aspect-deltas-note">
                             {lang === 'en'
-                              ? 'Note: the aspect mix differs from your last check (for example with/without the Job Match aspect or a target position), so the per-aspect differences above are only approximate — the total score comparison still holds.'
-                              : 'Catatan: komposisi aspek berbeda dari cek terakhir (misalnya dengan/tanpa aspek Kecocokan dengan Lowongan atau posisi target), jadi selisih per aspek di atas hanya perkiraan — perbandingan total skor tetap berlaku.'}
+                              ? 'Note: the aspect mix differs from your last check (for example, with or without the Job Match aspect or a target position). The per-aspect differences above are therefore only approximate, but the total score comparison still holds.'
+                              : 'Catatan: komposisi aspeknya berbeda dari cek terakhir (misalnya dengan/tanpa aspek Kecocokan dengan Lowongan atau posisi target). Selisih per aspek di atas jadi hanya perkiraan, tetapi perbandingan total skor tetap berlaku.'}
                           </p>
                         )}
                       </div>
@@ -2217,20 +2218,18 @@ export default function App() {
                           were found in your CV. This is general guidance
                           {roleSkills.posisiKustom
                             ? ' — there is no dedicated skill dictionary for this position yet, so the list uses relevant general skills'
-                            : ''}{' '}
-                          — only tick skills you genuinely have; never list a skill you do
-                          not actually have.
+                            : ''}
+                          {'. Only tick skills you genuinely have. Never list a skill you do not actually have.'}
                         </p>
                       ) : (
                         <p>
                           {presentCount} dari {skillStatus.length} skill yang umum dicari untuk{' '}
                           {roleSkills.posisiKustom ? `posisi ${roleSkills.label}` : 'peran ini'} sudah
-                          terbaca di CV-mu. Ini saran umum
+                          ada di CV-mu. Ini saran umum
                           {roleSkills.posisiKustom
                             ? ' — belum ada kamus skill khusus untuk posisi ini, jadi daftarnya memakai skill umum yang relevan'
-                            : ''}{' '}
-                          — hanya centang yang benar-benar kamu kuasai; jangan mencantumkan skill
-                          yang tidak kamu miliki.
+                            : ''}
+                          {'. Centang hanya skill yang benar-benar kamu kuasai. Jangan mencantumkan skill yang tidak kamu miliki.'}
                         </p>
                       )}
                       <ul className="skill-list">
@@ -2258,17 +2257,17 @@ export default function App() {
                         <strong>{result.keywords.percent}%</strong> of the job posting's top{' '}
                         {result.keywords.total} keywords were found in your CV. Because you
                         provided a job description, this match <strong>counts toward your
-                        main score</strong> as the “Job Match” aspect (20 points) — the other
+                        main score</strong> as the “Job Match” aspect (20 points). The other
                         aspects are scaled proportionally so the total stays 100. This score
-                        is specific to this posting and will change if the posting changes.
+                        is specific to this posting — it will change if the posting changes.
                       </p>
                     ) : (
                       <p>
                         <strong>{result.keywords.percent}%</strong> dari {result.keywords.total} kata kunci
                         teratas lowongan ditemukan di CV-mu. Karena kamu mengisi deskripsi lowongan,
                         kecocokan ini <strong>masuk skor utama</strong> sebagai aspek
-                        “Kecocokan dengan Lowongan” (20 poin) — aspek lain diskalakan proporsional
-                        agar total tetap 100. Skor ini khusus untuk lowongan ini dan akan berubah
+                        “Kecocokan dengan Lowongan” (20 poin). Aspek lain diskalakan proporsional
+                        agar total tetap 100. Skor ini khusus untuk lowongan ini — akan berubah
                         bila lowongannya berganti.
                       </p>
                     )
@@ -2574,19 +2573,20 @@ export default function App() {
         <div className="footer-inner">
           {lang === 'en' ? (
             <p>
-              The standard assessment is rule-based and runs entirely in your browser —
-              it is not a recruiter's decision, and no data is uploaded or stored. The
-              only exception: the AI Analysis feature (optional, paid) sends your CV
-              text to OpenRouter only when you tick the consent box, and that text is
-              not stored by Screening CV.
+              The standard assessment runs entirely in your browser using fixed
+              rules (rule-based). It is not a recruiter's decision, and no data is
+              uploaded or stored. The only exception: the AI Analysis feature
+              (optional, paid) sends your CV text to OpenRouter only when you tick
+              the consent box, and that text is not stored by Screening CV.
             </p>
           ) : (
             <p>
-              Penilaian standar berbasis aturan (rule-based) dan berjalan sepenuhnya di
-              browser kamu — bukan keputusan rekruter, dan tidak ada data yang diunggah
-              atau disimpan. Satu-satunya pengecualian: fitur Analisis AI (opsional,
-              berbayar) mengirim teks CV ke OpenRouter hanya bila kamu mencentang
-              persetujuan, dan teks itu tidak disimpan oleh Screening CV.
+              Penilaian standar berjalan sepenuhnya di browser kamu dengan aturan
+              yang tetap (rule-based). Ini bukan keputusan rekruter, dan tidak ada
+              data yang diunggah atau disimpan. Satu-satunya pengecualian: fitur
+              Analisis AI (opsional, berbayar) mengirim teks CV ke OpenRouter hanya
+              bila kamu mencentang persetujuan, dan teks itu tidak disimpan oleh
+              Screening CV.
             </p>
           )}
           <p className="footer-links">
