@@ -1119,6 +1119,51 @@ img {
   padding: 0 13px 11px 47px;
   font-size: 13.5px;
 }
+/* Baris ringkas Prioritas Perbaikan: pola yang sama dengan Kekuatan —
+   seluruh baris adalah tombol buka/tutup; isi lengkap (pesan pemeriksaan
+   + blok contoh) hanya tampil saat baris dibuka. */
+.priority-row {
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+.priority-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 13px;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.priority-toggle .priority-num,
+.priority-toggle .check-icon {
+  margin-top: 0;
+}
+.priority-title {
+  flex: 1;
+  min-width: 0;
+}
+.priority-chev {
+  flex-shrink: 0;
+  display: flex;
+  color: var(--faint);
+}
+.priority-chev svg {
+  transition: transform 0.15s ease;
+}
+.priority-chev.open svg {
+  transform: rotate(180deg);
+}
+.priority-detail {
+  padding: 0 13px 12px 49px;
+}
 .card-hint {
   margin: -6px 0 14px;
   font-size: 13.5px;

@@ -2125,6 +2125,29 @@ check(
   'gaya .strength-toggle menjaga target sentuh minimum 44px',
 )
 check(
+  'Tampilan hasil: bagian Prioritas Perbaikan memakai baris ringkas yang bisa dibuka (keputusan 2026-11-29)',
+  appTsxText.includes('className="priority-toggle"') &&
+    appTsxText.includes('aria-expanded={rowOpen}') &&
+    appTsxText.includes('aria-controls={detailId}') &&
+    appTsxText.includes('`priority-detail-${check.id}`') &&
+    appTsxText.includes('className="priority-num"'),
+  'baris Prioritas adalah tombol aria-expanded dengan nomor urut, judul, meta poin, dan aria-controls ke detailnya',
+)
+check(
+  'Tampilan hasil: isi Prioritas (pesan + contoh) hanya dirender saat baris dibuka, isi tidak berubah',
+  appTsxText.includes('{rowOpen && (') &&
+    appTsxText.includes('className="priority-detail" id={detailId}') &&
+    appTsxText.includes('<p>{check.message}</p>') &&
+    appTsxText.includes('className="example-toggle"') &&
+    appTsxText.includes('example-box example-box-personal'),
+  'pesan pemeriksaan dan blok contoh (personal & generik) tetap sama persis, hanya visibilitasnya yang berubah',
+)
+check(
+  'Tampilan hasil: baris ringkas Prioritas punya target sentuh >= 44px di App.css',
+  /\.priority-toggle\s*\{[^}]*min-height: 44px/.test(appCssText),
+  'gaya .priority-toggle menjaga target sentuh minimum 44px',
+)
+check(
   'Laporan: satu tombol Unduh Laporan (PDF) di kartu AI, unduh langsung',
   appTsxText.includes('Unduh Laporan (PDF)') &&
     appTsxText.includes('ai-report-actions') &&

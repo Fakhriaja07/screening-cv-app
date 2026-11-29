@@ -473,6 +473,11 @@ function StrengthRow({ check, lang = 'id' }: { check: CheckItem; lang?: Lang }) 
 // pengguna sendiri, dari modul personalExamples.ts), contoh generik
 // digantikan blok "Contoh dari CV-mu". Bila tidak, contoh generik dari
 // examples.ts tampil seperti sebelumnya.
+// Sejak keputusan pengguna 2026-11-29 baris ini ringkas seperti Kekuatan
+// (StrengthRow): yang selalu tampil hanya nomor urut + judul + meta poin.
+// ISI TIDAK berubah — pesan pemeriksaan dan blok contoh yang sama persis,
+// hanya disembunyikan sampai barisnya dibuka (klik/ketuk/Enter/Spasi).
+// Semua baris mulai dalam keadaan tertutup.
 function PriorityRow({
   check,
   personal,
@@ -484,62 +489,77 @@ function PriorityRow({
   index?: number
   lang?: Lang
 }) {
+  const [rowOpen, setRowOpen] = useState(false)
   const [open, setOpen] = useState(false)
   const t = UI_TEXT[lang]
   const generic = getCheckExample(check.id, lang)
   const example = personal ?? generic
+  const detailId = `priority-detail-${check.id}`
   return (
-    <li className={`check-row status-${check.status}`}>
-      {typeof index === 'number' ? (
-        <span className="priority-num" aria-hidden="true">{index + 1}</span>
-      ) : (
-        <span className="check-icon">
-          {check.status === 'baik' ? <Icon d={I.check} size={15} /> : <Icon d={I.alert} size={15} />}
-        </span>
-      )}
-      <div className="check-body">
-        <div className="check-head">
-          <strong>{check.title}</strong>
-          <span className="check-meta">{check.aspect} • {check.score}/{check.max} {t.points}</span>
-        </div>
-        <p>{check.message}</p>
-        {example && (
-          <div className="example-wrap">
-            <button
-              type="button"
-              className="example-toggle"
-              onClick={() => setOpen((o) => !o)}
-              aria-expanded={open}
-            >
-              {open ? t.hideExample : t.viewExample}
-            </button>
-            {open &&
-              (personal ? (
-                <div className="example-box example-box-personal">
-                  <span className="example-label">{t.personalLabel}</span>
-                  <p className="example-before">
-                    <span className="example-tag">{t.beforeTag}</span> {personal.kutipanAsli}
-                  </p>
-                  <p className="example-after">
-                    <span className="example-tag">{t.afterTag}</span> {personal.versiPerbaikan}
-                  </p>
-                  <p className="example-note">{personal.catatan}</p>
-                </div>
-              ) : generic ? (
-                <div className="example-box">
-                  <span className="example-label">{t.genericLabel}</span>
-                  <p className="example-before">
-                    <span className="example-tag">{t.beforeTag}</span> {generic.sebelum}
-                  </p>
-                  <p className="example-after">
-                    <span className="example-tag">{t.afterTag}</span> {generic.sesudah}
-                  </p>
-                  <p className="example-note">{generic.catatan}</p>
-                </div>
-              ) : null)}
-          </div>
+    <li className={`check-row priority-row status-${check.status}`}>
+      <button
+        type="button"
+        className="priority-toggle"
+        onClick={() => setRowOpen((o) => !o)}
+        aria-expanded={rowOpen}
+        aria-controls={detailId}
+      >
+        {typeof index === 'number' ? (
+          <span className="priority-num" aria-hidden="true">{index + 1}</span>
+        ) : (
+          <span className="check-icon">
+            {check.status === 'baik' ? <Icon d={I.check} size={15} /> : <Icon d={I.alert} size={15} />}
+          </span>
         )}
-      </div>
+        <strong className="priority-title">{check.title}</strong>
+        <span className="check-meta">{check.aspect} • {check.score}/{check.max} {t.points}</span>
+        <span className={`priority-chev${rowOpen ? ' open' : ''}`} aria-hidden="true">
+          <Icon d={I.chev} size={16} />
+        </span>
+      </button>
+      {rowOpen && (
+        <div className="priority-detail" id={detailId}>
+          <div className="check-body">
+            <p>{check.message}</p>
+            {example && (
+              <div className="example-wrap">
+                <button
+                  type="button"
+                  className="example-toggle"
+                  onClick={() => setOpen((o) => !o)}
+                  aria-expanded={open}
+                >
+                  {open ? t.hideExample : t.viewExample}
+                </button>
+                {open &&
+                  (personal ? (
+                    <div className="example-box example-box-personal">
+                      <span className="example-label">{t.personalLabel}</span>
+                      <p className="example-before">
+                        <span className="example-tag">{t.beforeTag}</span> {personal.kutipanAsli}
+                      </p>
+                      <p className="example-after">
+                        <span className="example-tag">{t.afterTag}</span> {personal.versiPerbaikan}
+                      </p>
+                      <p className="example-note">{personal.catatan}</p>
+                    </div>
+                  ) : generic ? (
+                    <div className="example-box">
+                      <span className="example-label">{t.genericLabel}</span>
+                      <p className="example-before">
+                        <span className="example-tag">{t.beforeTag}</span> {generic.sebelum}
+                      </p>
+                      <p className="example-after">
+                        <span className="example-tag">{t.afterTag}</span> {generic.sesudah}
+                      </p>
+                      <p className="example-note">{generic.catatan}</p>
+                    </div>
+                  ) : null)}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </li>
   )
 }
