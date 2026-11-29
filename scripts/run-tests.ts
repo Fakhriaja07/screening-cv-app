@@ -979,6 +979,25 @@ check(
   `${ROLE_SKILLS.length} peran di kamus, masing-masing 8–12 skill`,
 )
 
+// Quality Control adalah peran kamus sendiri (bukan Operator Produksi):
+// "quality control" dan "qc inspector" adalah kata kunci Operator
+// Produksi, jadi tanpa entri sendiri + didahulukan kecocokan label,
+// posisi QC/QA salah teresolusi ke Operator Produksi — kartu skill,
+// konteks AI, dan label riwayatnya ikut salah. SPV Produksi tetap
+// Operator Produksi (peran produksi terdekat yang memang benar).
+check(
+  'Peran: Quality Control adalah peran kamus sendiri, bukan Operator Produksi',
+  getRoleSkills('Quality Control').id === 'quality-control' &&
+    getRoleSkills('QC').id === 'quality-control' &&
+    getRoleSkills('QA').id === 'quality-control' &&
+    getRoleSkills('Quality Control Inspector').id === 'quality-control' &&
+    getRoleSkills('Quality Control', 'en').label === 'Quality Control / Quality Assurance' &&
+    historyRoleLabel('Quality Control') === 'Quality Control / Quality Assurance' &&
+    getRoleSkills('SPV Produksi').id === 'operator-produksi' &&
+    getRoleSkills('Operator Produksi').id === 'operator-produksi',
+  `QC→${getRoleSkills('QC').id} "${getRoleSkills('QC').label}", SPV Produksi→${getRoleSkills('SPV Produksi').id}`,
+)
+
 // ---------- Glosarium singkatan pekerjaan (2026-11-24) ----------
 // Posisi target yang diketik sebagai singkatan ("QC", "Staff QC",
 // "HRD") harus dikenali sebagai pekerjaan lengkapnya: mendapat daftar
@@ -1025,12 +1044,12 @@ check(
 
 check(
   'Glosarium: "QC" & "Staff QC" mendapat daftar skill peran Quality Control',
-  getRoleSkills('QC').id === 'operator-produksi' &&
-    getRoleSkills('QC').label === 'Quality Control' &&
-    getRoleSkills('qc').id === 'operator-produksi' &&
-    getRoleSkills('Staff QC').id === 'operator-produksi' &&
-    getRoleSkills('Staff QC').skills.includes('Quality Control') &&
-    getRoleSkills('Quality Control').id === 'operator-produksi',
+  getRoleSkills('QC').id === 'quality-control' &&
+    getRoleSkills('QC').label === 'Quality Control / Quality Assurance' &&
+    getRoleSkills('qc').id === 'quality-control' &&
+    getRoleSkills('Staff QC').id === 'quality-control' &&
+    getRoleSkills('Staff QC').skills.includes('ISO 9001') &&
+    getRoleSkills('Quality Control').id === 'quality-control',
   `QC→${getRoleSkills('QC').id} "${getRoleSkills('QC').label}", Staff QC→${getRoleSkills('Staff QC').id}`,
 )
 
@@ -1050,8 +1069,8 @@ check(
   expandJobTitle('qc staff') === 'Quality Control' &&
     expandJobTitle('staff qc') === 'Quality Control' &&
     expandJobTitle('Staff QC') === 'Quality Control' &&
-    getRoleSkills('staff qc').label === 'Quality Control' &&
-    getRoleSkills('qc staff').label === 'Quality Control',
+    getRoleSkills('staff qc').label === 'Quality Control / Quality Assurance' &&
+    getRoleSkills('qc staff').label === 'Quality Control / Quality Assurance',
   `qc staff→"${expandJobTitle('qc staff')}", staff qc→"${expandJobTitle('staff qc')}"`,
 )
 
@@ -2573,7 +2592,7 @@ check(
   'Posisi AI: posisi kosong → tanpa konteks; singkatan tampil sebagai nama lengkap glosarium',
   buildAiRoleContext(SAMPLE_CV, '') === null &&
     buildAiRoleContext(SAMPLE_CV, '   ') === null &&
-    buildAiRoleContext(SAMPLE_CV, 'QC')?.posisi === 'Quality Control' &&
+    buildAiRoleContext(SAMPLE_CV, 'QC')?.posisi === 'Quality Control / Quality Assurance' &&
     buildAiRoleContext(SAMPLE_CV, 'fullstack')?.posisi === 'Full Stack Developer',
   'label konteks = label kartu Daftar Skill, termasuk perluasan glosarium & kamus peran',
 )
@@ -3081,7 +3100,7 @@ check(
   historyRoleLabel('fullstack') === 'Full Stack Developer' &&
     historyRoleLabel('data analyst') === 'Data Analyst' &&
     historyRoleLabel('Data Analyst') === 'Data Analyst' &&
-    historyRoleLabel('QC') === 'Quality Control' &&
+    historyRoleLabel('QC') === 'Quality Control / Quality Assurance' &&
     historyRoleLabel('') === '',
   `"fullstack"→"${historyRoleLabel('fullstack')}", "data analyst"→"${historyRoleLabel('data analyst')}", "QC"→"${historyRoleLabel('QC')}"`,
 )
@@ -4256,7 +4275,7 @@ check(
     'i18n: label peran & nama skill tampilan Inggris tersedia tanpa mengubah data pencocokan',
     getRoleSkills('Staff Administrasi', 'en').label === 'Administration / Office Admin' &&
       getRoleSkills('', 'en').label === 'General / Fresh Graduate' &&
-      getRoleSkills('QC', 'en').label === 'Quality Control' &&
+      getRoleSkills('QC', 'en').label === 'Quality Control / Quality Assurance' &&
       JSON.stringify(getRoleSkills('Data Analyst', 'en').skills) ===
         JSON.stringify(getRoleSkills('Data Analyst').skills) &&
       skillDisplayName('Visualisasi Data', 'en') === 'Data Visualization' &&

@@ -578,6 +578,16 @@ export const ROLE_SKILLS: RoleSkills[] = [
     ],
   },
   {
+    id: 'quality-control',
+    label: 'Quality Control / Quality Assurance',
+    keywords: ['quality control', 'qc', 'qc inspector', 'quality control inspector', 'quality assurance', 'qa', 'quality inspector', 'inspector', 'pengendalian mutu', 'kontrol kualitas'],
+    skills: [
+      'Inspeksi & Pengujian Produk', 'ISO 9001', 'SPC (Statistical Process Control)', 'Pengukuran & Kalibrasi',
+      'Audit Mutu Internal', 'CAPA (Tindakan Korektif)', 'Dokumentasi & Laporan Mutu', 'Ketelitian',
+      'Microsoft Excel', 'Membaca Instruksi Kerja',
+    ],
+  },
+  {
     id: 'operator-produksi',
     label: 'Operator Produksi',
     keywords: ['operator produksi', 'operator mesin', 'produksi', 'pabrik', 'quality control', 'qc inspector'],
@@ -704,6 +714,7 @@ export const ROLE_LABEL_EN: Record<string, string> = {
   'sales': 'Sales',
   'desain-grafis': 'Graphic Design',
   'kasir': 'Cashier',
+  'quality-control': 'Quality Control / Quality Assurance',
   'operator-produksi': 'Production Operator',
   'guru': 'Teacher / Educator',
   'perawat': 'Nurse / Healthcare Worker',
@@ -733,17 +744,20 @@ export const SKILL_DISPLAY_EN: Record<string, string> = {
   'Analisis Insight': 'Insight Analysis',
   'Android Studio': 'Android Studio',
   'Asuhan Keperawatan': 'Nursing Care',
+  'Audit Mutu Internal': 'Internal Quality Audit',
   'Backup Data': 'Data Backup',
   'Bahasa Inggris': 'English',
   'Bela Diri Dasar': 'Basic Self-Defense',
   'Branding': 'Branding',
   'CRM': 'CRM',
   'Canva': 'Canva',
+  'CAPA (Tindakan Korektif)': 'CAPA (Corrective Action)',
   'Content Planning': 'Content Planning',
   'Copywriting': 'Copywriting',
   'CorelDRAW': 'CorelDRAW',
   'Defensive Driving': 'Defensive Driving',
   'Dokumen Pengiriman': 'Shipping Documents',
+  'Dokumentasi & Laporan Mutu': 'Quality Documentation & Reporting',
   'Editing Video': 'Video Editing',
   'Email Marketing': 'Email Marketing',
   'Empati & Kesabaran': 'Empathy & Patience',
@@ -767,6 +781,8 @@ export const SKILL_DISPLAY_EN: Record<string, string> = {
   'Instagram Reels': 'Instagram Reels',
   'Instalasi Windows': 'Windows Installation',
   'Internet': 'Internet',
+  'Inspeksi & Pengujian Produk': 'Product Inspection & Testing',
+  'ISO 9001': 'ISO 9001',
   'Jaringan LAN': 'LAN Networking',
   'JavaScript': 'JavaScript',
   'Jurnal Umum': 'General Journal',
@@ -831,6 +847,7 @@ export const SKILL_DISPLAY_EN: Record<string, string> = {
   'Pengetahuan Produk': 'Product Knowledge',
   'Penggunaan Alat Ukur': 'Use of Measuring Instruments',
   'Pengoperasian Mesin Produksi': 'Production Machine Operation',
+  'Pengukuran & Kalibrasi': 'Measurement & Calibration',
   'Pengukuran Tanda Vital': 'Vital Signs Measurement',
   'Penilaian & Evaluasi Siswa': 'Student Assessment & Evaluation',
   'Perawatan Kendaraan Dasar': 'Basic Vehicle Maintenance',
@@ -856,6 +873,7 @@ export const SKILL_DISPLAY_EN: Record<string, string> = {
   'SEO Media Sosial': 'Social Media SEO',
   'SIM A': 'SIM A',
   'SIM B': 'SIM B',
+  'SPC (Statistical Process Control)': 'SPC (Statistical Process Control)',
   'SQL': 'SQL',
   'Statistik': 'Statistics',
   'Stok Bahan': 'Ingredient Inventory',
@@ -918,6 +936,15 @@ function keywordMatches(roleNorm: string, keyword: string): boolean {
 // "teknisi" atau "content".
 function matchRoleDictionary(roleText: string): RoleSkills | null {
   const role = normalizeRoleText(roleText)
+  // Kecocokan label persis didahulukan atas kata kunci: judul pekerjaan
+  // yang memang nama peran kamus tidak boleh ditelan kata kunci peran
+  // lain — "Quality Control" adalah nama peran sendiri, bukan sekadar
+  // kata kunci "Operator Produksi" (yang juga memakai frasa itu).
+  for (const entry of ROLE_SKILLS) {
+    for (const part of entry.label.split('/')) {
+      if (normalizeRoleText(part) === role) return entry
+    }
+  }
   let best: RoleSkills | null = null
   let bestLen = 0
   for (const entry of ROLE_SKILLS) {
