@@ -13,25 +13,22 @@
 // Mekanisme ini menggantikan tombol konfirmasi "Saya Sudah Membayar"
 // yang berbasis kepercayaan — tombol itu dihapus pada 2026-11-21 karena
 // siapa pun bisa mengklaim kredit tanpa membayar (pemilik membuktikannya
-// sendiri). Situs hanya menyimpan hash SHA-256 kode yang sah
-// (src/lib/tokenCodes.ts); kode aslinya dipegang admin di luar repo.
+// sendiri). Kode aslinya dipegang admin di luar repo.
 //
-// Token hanya berupa angka di localStorage perangkat pengguna sendiri —
-// bukan data server. Penanda kode yang sudah ditukar juga tersimpan per
-// perangkat, jadi batas jujurnya: kode yang sama masih bisa ditukar di
-// perangkat lain; perlindungan utamanya adalah kode hanya dibagikan
-// admin setelah pembayaran diperiksa. Modul ini murni dan bisa diuji:
-// semua fungsi menerima storage opsional (mock di Node).
+// Sejak cutover 2026-11-29 penukaran kode diputus di SERVER
+// (POST /api/redeem-token): daftar hash SHA-256 kode yang sah hanya
+// hidup di server (src/lib/tokenCodes.ts hanya diimpor endpoint itu)
+// dan catatan kode terpakai disimpan terpusat — satu kode = satu kali
+// pakai di perangkat mana pun. Modul ini TIDAK boleh mengimpor
+// tokenCodes lagi dalam bentuk apa pun: daftar hash tidak boleh ikut
+// ke bundle klien (audit 2026-11-29 menemukan daftar itu bisa ditebak
+// paksa secara offline selama terbit di bundle publik). Yang tetap
+// lokal hanyalah saldo token: angka di localStorage perangkat pengguna
+// sendiri. Modul ini bisa diuji: fungsi menerima storage dan fetch
+// opsional (mock di Node).
 
 import type { StorageLike } from './history'
 import type { Lang } from './lang'
-// Ekstensi .js dipertahankan di sini: impor nilai tanpa ekstensi
-// pernah membuat endpoint Vercel gagal muat total
-// (FUNCTION_INVOCATION_FAILED, audit 2026-11-29) saat modul ini masih
-// tertarik ke rantai serverless endpoint transaksi Midtrans — rantai
-// itu dihapus 2026-11-29, tetapi bentuk .js tetap yang benar untuk
-// ESM. Impor tipe di atas terhapus saat kompilasi, jadi aman.
-import { TOKEN_CODE_HASHES } from './tokenCodes.js'
 
 // Harga satu Analisis AI dalam Rupiah. Satu konstanta tunggal agar mudah
 // diganti bila harga berubah.
@@ -71,7 +68,10 @@ export function adminContactHref(code?: number | null, lang: Lang = 'id'): strin
 // (sebelumnya "kredit"), agar saldo pengguna lama tidak hilang.
 export const AI_CREDITS_STORAGE_KEY = 'screening-cv:ai-credits:v1'
 export const AI_PENDING_CODE_STORAGE_KEY = 'screening-cv:ai-pending-code:v1'
-export const REDEEMED_CODES_STORAGE_KEY = 'screening-cv:redeemed-codes:v1'
+// Kunci 'screening-cv:redeemed-codes:v1' (penanda kode terpakai per
+// perangkat dari alur penukaran lokal lama) tidak dipakai lagi sejak
+// cutover server 2026-11-29; data lama dengan kunci itu di perangkat
+// pengguna lama dibiarkan apa adanya — tidak dibaca kode mana pun.
 
 function defaultStorage(): StorageLike | null {
   try {
@@ -201,92 +201,148 @@ export function amountForCode(code: number): number {
   return AI_PRICE + code
 }
 
-// ---------- Kode token sekali pakai (redeem) ----------
+// ---------- Kode token sekali pakai (redeem via server) ----------
 //
 // Pengguna menerima 1 kode dari admin setelah pembayarannya diperiksa.
-// Kode berbentuk "CVAI-XXXXXX". Situs tidak menyimpan kode asli — hanya
-// hash SHA-256-nya (TOKEN_CODE_HASHES). Penukaran: input dinormalisasi
-// (trim + uppercase), di-hash, lalu dicocokkan ke daftar hash. Hash kode
-// yang berhasil ditukar dicatat di perangkat ini; penukaran ulang kode
-// yang sama di perangkat yang sama ditolak.
+// Kode berbentuk "CVAI-XXXXXX". Sejak cutover 2026-11-29 keabsahan dan
+// status terpakai kode diputus server lewat POST /api/redeem-token
+// (lihat api/redeem-token.ts): klien hanya mengirim kode + bahasa,
+// server yang memeriksa daftar hash-nya sendiri dan mencatat
+// pemakaian secara atomik di store pusat. Saldo bertambah tepat 1
+// HANYA bila server menjawab 200 ok. Kegagalan dibedakan menurut kode
+// jawaban server agar UI bisa menampilkan pesan yang tepat:
+//   invalid        — kode tidak dikenal / salah ketik
+//   used           — kode sudah pernah dipakai (di perangkat mana pun)
+//   rate_limited   — terlalu banyak percobaan dari koneksi ini
+//   unavailable    — layanan penukaran terganggu; kode TIDAK hangus,
+//                    jangan pernah jatuh ke validasi lokal
+//   not_configured — endpoint hidup tetapi store belum terhubung;
+//                    ditampilkan apa adanya (pesan server), TANPA
+//                    fallback validasi lokal: daftar hash memang
+//                    sudah tidak ada di klien sama sekali.
 
 // Normalisasi input kode: buang spasi tepi dan samakan huruf besar.
+// (Server menormalisasi dengan aturan yang sama.)
 export function normalizeTokenCode(input: string): string {
   return input.trim().toUpperCase()
 }
 
-// SHA-256 hex memakai Web Crypto (tersedia di browser modern lewat HTTPS
-// dan di Node modern). hashFn bisa disuntikkan untuk pengujian.
-export async function sha256Hex(text: string): Promise<string> {
-  const subtle = (globalThis as { crypto?: Crypto }).crypto?.subtle
-  if (!subtle) throw new Error('Web Crypto tidak tersedia di lingkungan ini.')
-  const digest = await subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+export type RedeemFailureCode =
+  | 'invalid'
+  | 'used'
+  | 'rate_limited'
+  | 'unavailable'
+  | 'not_configured'
+
+export type RedeemTokenResult =
+  | { ok: true; balance: number }
+  | { ok: false; code: RedeemFailureCode; message: string }
+
+// Pesan cadangan sisi klien, dipakai bila server tidak mengirim teks
+// pesan (atau jaringan putus sebelum jawaban tiba). Bunyinya meniru
+// katalog server (api/redeem-token.ts) agar pengalaman konsisten.
+const REDEEM_MESSAGES: Record<RedeemFailureCode, Record<Lang, string>> = {
+  invalid: {
+    id: 'Kode token tidak dikenal. Periksa kembali ketikanmu — formatnya CVAI- diikuti 6 karakter — atau hubungi admin bila kode ini baru kamu terima.',
+    en: 'This token code is not recognized. Check your typing — the format is CVAI- followed by 6 characters — or contact the admin if you just received this code.',
+  },
+  used: {
+    id: 'Kode token ini sudah pernah dipakai, jadi tidak bisa ditukar lagi. Satu kode hanya berlaku satu kali — hubungi admin bila kamu merasa belum pernah memakainya.',
+    en: 'This token code has already been used and cannot be redeemed again. Each code works only once — contact the admin if you believe you have never used it.',
+  },
+  rate_limited: {
+    id: 'Terlalu banyak percobaan penukaran kode dari koneksimu. Tunggu beberapa menit lalu coba lagi.',
+    en: 'Too many token redemption attempts from your connection. Wait a few minutes and try again.',
+  },
+  unavailable: {
+    id: 'Layanan penukaran kode sedang terganggu. Coba lagi nanti — kodemu tidak hangus oleh kegagalan ini.',
+    en: 'The token redemption service is temporarily unavailable. Please try again later — this failure has not used up your code.',
+  },
+  not_configured: {
+    id: 'Penukaran kode token belum aktif di server. Coba lagi nanti.',
+    en: 'Token redemption is not active on the server yet. Please try again later.',
+  },
 }
 
-const REDEEMED_CODES_MAX = 200
-
-function loadRedeemedHashes(storage: StorageLike | null): string[] {
-  if (!storage) return []
-  try {
-    const raw = storage.getItem(REDEEMED_CODES_STORAGE_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((v): v is string => typeof v === 'string')
-  } catch {
-    return []
-  }
+// Bentuk minimal respons HTTP yang dibutuhkan penukaran — fetch asli
+// memenuhinya; pengujian menyuntikkan tiruan lewat opts.fetchFn.
+export interface RedeemHttpResponse {
+  status: number
+  json: () => Promise<unknown>
 }
 
-// Apakah hash kode ini sudah pernah ditukar di perangkat ini?
-export function isCodeRedeemed(
-  codeHash: string,
-  storage: StorageLike | null = defaultStorage(),
-): boolean {
-  return loadRedeemedHashes(storage).includes(codeHash)
+export type RedeemFetchFn = (
+  url: string,
+  init: {
+    method: string
+    headers: Record<string, string>
+    body: string
+  },
+) => Promise<RedeemHttpResponse>
+
+const defaultRedeemFetch: RedeemFetchFn = (url, init) => fetch(url, init)
+
+export interface RedeemTokenOptions {
+  storage?: StorageLike | null
+  lang?: Lang
+  fetchFn?: RedeemFetchFn
 }
 
-// Catat hash kode sebagai sudah ditukar. true bila BARU dicatat;
-// false bila sudah tercatat atau penyimpanan tidak tersedia.
-export function markCodeRedeemed(
-  codeHash: string,
-  storage: StorageLike | null = defaultStorage(),
-): boolean {
-  if (!storage) return false
-  const hashes = loadRedeemedHashes(storage)
-  if (hashes.includes(codeHash)) return false
-  hashes.push(codeHash)
-  try {
-    storage.setItem(REDEEMED_CODES_STORAGE_KEY, JSON.stringify(hashes.slice(-REDEEMED_CODES_MAX)))
-  } catch {
-    // Gagal menyimpan: jangan perlakukan penukaran sebagai berhasil.
-    return false
-  }
-  return true
-}
-
-export type RedeemTokenResult = { ok: true; balance: number } | { ok: false }
-
-// Tukarkan kode token: sukses menambah tepat 1 token dan mengembalikan
-// saldo baru. Gagal (kode tidak dikenal, sudah ditukar di perangkat ini,
-// atau penyimpanan tidak tersedia) tidak mengubah saldo apa pun. Semua
-// kegagalan sengaja disamaratakan — UI menampilkan satu pesan umum.
+// Tukarkan kode token lewat server. Sukses menambah tepat 1 token dan
+// mengembalikan saldo baru; semua kegagalan tidak mengubah saldo.
 export async function redeemTokenCode(
   input: string,
-  storage: StorageLike | null = defaultStorage(),
-  hashFn: (text: string) => Promise<string> = sha256Hex,
+  opts: RedeemTokenOptions = {},
 ): Promise<RedeemTokenResult> {
+  const storage = opts.storage === undefined ? defaultStorage() : opts.storage
+  const lang: Lang = opts.lang === 'en' ? 'en' : 'id'
+  const fetchFn = opts.fetchFn ?? defaultRedeemFetch
+  const fail = (code: RedeemFailureCode, serverMessage?: unknown): RedeemTokenResult => ({
+    ok: false,
+    code,
+    message:
+      typeof serverMessage === 'string' && serverMessage
+        ? serverMessage
+        : REDEEM_MESSAGES[code][lang],
+  })
+
   const normalized = normalizeTokenCode(input)
-  if (!normalized || !storage) return { ok: false }
-  let hash: string
+  if (!normalized || !storage) return fail('invalid')
+
+  let res: RedeemHttpResponse
   try {
-    hash = (await hashFn(normalized)).toLowerCase()
+    res = await fetchFn('/api/redeem-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: normalized, lang }),
+    })
   } catch {
-    return { ok: false }
+    // Jaringan putus / endpoint tak terjangkau: perlakukan seperti
+    // layanan terganggu — kode tidak hangus, saldo tidak berubah.
+    return fail('unavailable')
   }
-  if (!TOKEN_CODE_HASHES.includes(hash)) return { ok: false }
-  if (!markCodeRedeemed(hash, storage)) return { ok: false }
-  return { ok: true, balance: addCredit(storage) }
+
+  let body: unknown = null
+  try {
+    body = await res.json()
+  } catch {
+    body = null
+  }
+  const obj =
+    body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
+  if (res.status === 200 && obj.ok === true) {
+    return { ok: true, balance: addCredit(storage) }
+  }
+  const serverCode = typeof obj.code === 'string' ? obj.code : ''
+  // not_configured diperiksa SEBELUM 503 umum: ia satu-satunya jawaban
+  // "belum aktif" dan pesannya harus sampai ke pengguna apa adanya.
+  if (serverCode === 'not_configured') return fail('not_configured', obj.error)
+  if (serverCode === 'used' || res.status === 409) return fail('used', obj.error)
+  if (serverCode === 'rate_limited' || res.status === 429)
+    return fail('rate_limited', obj.error)
+  if (serverCode === 'unavailable' || res.status === 503)
+    return fail('unavailable', obj.error)
+  if (serverCode === 'invalid' || res.status === 400) return fail('invalid', obj.error)
+  return fail('unavailable', obj.error)
 }
 

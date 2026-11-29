@@ -1117,8 +1117,11 @@ export default function App() {
 
   // QRIS manual + kode token: pengguna membayar, menghubungi admin dengan
   // bukti bayar, menerima 1 kode token dari admin, lalu menukarkannya di
-  // sini. Kode divalidasi terhadap hash yang sah; sukses menambah tepat
-  // 1 token dan kode unik nominal dibersihkan agar pembelian berikutnya
+  // sini. Sejak cutover 2026-11-29 kode divalidasi SERVER
+  // (POST /api/redeem-token, catatan terpakai pusat — satu kode satu
+  // kali pakai di perangkat mana pun); pesan kegagalan datang dari
+  // server mengikuti bahasa antarmuka. Sukses menambah tepat 1 token
+  // dan kode unik nominal dibersihkan agar pembelian berikutnya
   // mendapat kode baru. (Tombol konfirmasi kepercayaan lama dihapus
   // 2026-11-21 karena bisa diklaim tanpa membayar.)
   async function handleRedeemCode() {
@@ -1126,12 +1129,10 @@ export default function App() {
     setRedeemBusy(true)
     try {
       // Serialkan penukaran antar-tab lewat Web Locks bila tersedia
-      // (audit 2026-11-29): baca-ubah-tulis penanda kode terpakai di
-      // payment.ts berjalan sinkron, tetapi kunci ini memastikan dua
-      // tab tidak menukarkan kode yang sama pada saat yang bersamaan.
-      // Peramban tanpa Web Locks jatuh ke jalur langsung seperti
-      // sebelumnya.
-      const runRedeem = () => redeemTokenCode(redeemInput)
+      // (audit 2026-11-29): memastikan dua tab tidak menukarkan kode
+      // yang sama pada saat yang bersamaan. Peramban tanpa Web Locks
+      // jatuh ke jalur langsung seperti sebelumnya.
+      const runRedeem = () => redeemTokenCode(redeemInput, { lang })
       const locks = (navigator as Navigator & { locks?: LockManager }).locks
       const res = await (locks ? locks.request('screening-cv:redeem', runRedeem) : runRedeem())
       if (res.ok) {
@@ -1149,14 +1150,14 @@ export default function App() {
         setPendingCode(getOrCreatePendingCode())
         setPayOpen(false)
       } else {
-        setRedeemFails((f) => f + 1)
-        setRedeemMsg({
-          ok: false,
-          text:
-            lang === 'en'
-              ? 'That code is not valid, or it has already been used on this device.'
-              : 'Kode tidak valid atau sudah dipakai di perangkat ini.',
-        })
+        // Kegagalan sisi pengguna (kode salah/sudah dipakai/dibatas)
+        // menghitung ke kunci lokal 5×; gangguan layanan dan keadaan
+        // belum-terkonfigurasi BUKAN kesalahan pengguna, jadi tidak
+        // ikut mengunci formulir.
+        if (res.code !== 'unavailable' && res.code !== 'not_configured') {
+          setRedeemFails((f) => f + 1)
+        }
+        setRedeemMsg({ ok: false, text: res.message })
       }
     } finally {
       setRedeemBusy(false)

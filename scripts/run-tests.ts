@@ -50,7 +50,6 @@ import {
   AI_CREDITS_STORAGE_KEY,
   AI_PENDING_CODE_STORAGE_KEY,
   AI_PRICE,
-  REDEEMED_CODES_STORAGE_KEY,
   addCredit,
   adminContactHref,
   amountForCode,
@@ -59,9 +58,9 @@ import {
   formatRupiah,
   getCredits,
   getOrCreatePendingCode,
-  isCodeRedeemed,
   normalizeTokenCode,
   redeemTokenCode,
+  type RedeemFetchFn,
 } from '../src/lib/payment'
 import { TOKEN_CODE_HASHES } from '../src/lib/tokenCodes'
 import { createHash } from 'node:crypto'
@@ -1583,41 +1582,114 @@ check(
   'huruf kecil & spasi tepi diterima',
 )
 
-const redeemStore = new MockStorage()
-const redeem1 = await redeemTokenCode(` ${batchCode1.toLowerCase()} `, redeemStore)
+// ---------- Uji penukaran sisi klien via server (cutover 2026-11-29) ----------
+// Klien tidak lagi memvalidasi kode sendiri (daftar hash keluar dari
+// bundle): ia POST ke /api/redeem-token dan memetakan jawaban server
+// ke hasil + saldo. Fetch tiruan meniru jawaban endpoint; logika
+// server sungguhan diuji pada blok endpoint sesudah ini.
+function mockRedeemFetch(status: number, body: unknown, capture?: { url?: string; body?: string }): RedeemFetchFn {
+  return async (url, init) => {
+    if (capture) {
+      capture.url = url
+      capture.body = init.body
+    }
+    return { status, json: async () => body }
+  }
+}
+const clientStore = new MockStorage()
+const redeemCapture: { url?: string; body?: string } = {}
+const cliOk = await redeemTokenCode(` ${batchCode1.toLowerCase()} `, {
+  storage: clientStore,
+  fetchFn: mockRedeemFetch(200, { ok: true }, redeemCapture),
+})
 check(
-  'Token: redeem kode valid (huruf kecil + spasi) → token bertambah tepat 1',
-  redeem1.ok === true && redeem1.balance === 1 && getCredits(redeemStore) === 1,
-  `hasil ${JSON.stringify(redeem1)}`,
+  'Token klien: jawaban server 200 ok → token bertambah tepat 1; permintaan POST berisi kode ternormalisasi + lang',
+  cliOk.ok === true &&
+    cliOk.balance === 1 &&
+    getCredits(clientStore) === 1 &&
+    redeemCapture.url === '/api/redeem-token' &&
+    (redeemCapture.body ?? '').includes(batchCode1) &&
+    (redeemCapture.body ?? '').includes('"lang":"id"'),
+  `hasil ${JSON.stringify(cliOk)}, body ${redeemCapture.body}`,
 )
+const cliUsed = await redeemTokenCode(batchCode1, {
+  storage: clientStore,
+  fetchFn: mockRedeemFetch(409, { ok: false, code: 'used', error: 'PESAN-SERVER-USED' }),
+})
 check(
-  'Token: hash kode tercatat sebagai sudah ditukar di perangkat ini',
-  isCodeRedeemed(batchCode1Hash, redeemStore) &&
-    (redeemStore.getItem(REDEEMED_CODES_STORAGE_KEY) ?? '').includes(batchCode1Hash),
-  `storage: ${redeemStore.getItem(REDEEMED_CODES_STORAGE_KEY)}`,
+  'Token klien: 409 used → gagal berkode used dengan pesan server apa adanya, saldo tetap',
+  cliUsed.ok === false &&
+    cliUsed.code === 'used' &&
+    cliUsed.message === 'PESAN-SERVER-USED' &&
+    getCredits(clientStore) === 1,
+  `hasil ${JSON.stringify(cliUsed)}`,
 )
-const redeem2 = await redeemTokenCode(batchCode1, redeemStore)
+const cliInvalid = await redeemTokenCode('CVAI-ZZZZZZ', {
+  storage: clientStore,
+  fetchFn: mockRedeemFetch(400, { ok: false, code: 'invalid', error: 'PESAN-SERVER-INVALID' }),
+})
+const cliRate = await redeemTokenCode('CVAI-ZZZZZZ', {
+  storage: clientStore,
+  fetchFn: mockRedeemFetch(429, { ok: false, code: 'rate_limited' }),
+})
 check(
-  'Token: redeem kedua kode yang sama di perangkat ini ditolak, saldo tetap',
-  redeem2.ok === false && getCredits(redeemStore) === 1,
-  `saldo tetap ${getCredits(redeemStore)}`,
+  'Token klien: 400 invalid → kode invalid + pesan server; 429 tanpa pesan → katalog klien dwibahasa',
+  cliInvalid.ok === false &&
+    cliInvalid.code === 'invalid' &&
+    cliInvalid.message === 'PESAN-SERVER-INVALID' &&
+    cliRate.ok === false &&
+    cliRate.code === 'rate_limited' &&
+    cliRate.message.includes('Terlalu banyak percobaan') &&
+    getCredits(clientStore) === 1,
+  `invalid ${JSON.stringify(cliInvalid)}, rate ${JSON.stringify(cliRate)}`,
 )
-const redeemWrong = await redeemTokenCode('CVAI-ZZZZZZ', redeemStore)
-const redeemGarbage = await redeemTokenCode('bukan-kode-sama-sekali', redeemStore)
+const cliUnavailable = await redeemTokenCode(batchCode1, {
+  storage: clientStore,
+  fetchFn: mockRedeemFetch(503, { ok: false, code: 'unavailable' }),
+})
+const cliNetworkDown = await redeemTokenCode(batchCode1, {
+  storage: clientStore,
+  fetchFn: async () => {
+    throw new Error('jaringan putus')
+  },
+})
 check(
-  'Token: kode salah / bukan kode ditolak, saldo tidak berubah',
-  redeemWrong.ok === false && redeemGarbage.ok === false && getCredits(redeemStore) === 1,
-  'semua bentuk kode tak dikenal ditolak',
+  'Token klien: 503 unavailable & jaringan putus → kode unavailable (pesan "kode tidak hangus"), saldo tetap, TANPA fallback lokal',
+  cliUnavailable.ok === false &&
+    cliUnavailable.code === 'unavailable' &&
+    cliUnavailable.message.includes('tidak hangus') &&
+    cliNetworkDown.ok === false &&
+    cliNetworkDown.code === 'unavailable' &&
+    getCredits(clientStore) === 1,
+  `unavailable ${JSON.stringify(cliUnavailable)}, jaringan ${JSON.stringify(cliNetworkDown)}`,
 )
-// Batas jujur mekanisme: penanda terpakai tersimpan per perangkat, jadi
-// kode yang sama masih bisa ditukar di perangkat LAIN. Uji ini mengunci
-// perilaku itu agar tidak berubah diam-diam.
-const otherDeviceStore = new MockStorage()
-const redeemOtherDevice = await redeemTokenCode(batchCode1, otherDeviceStore)
+// not_configured = endpoint hidup tetapi store belum terhubung. Kode
+// yang dipakai di sini SAH menurut daftar lama — di alur lokal lama ia
+// akan berhasil; di alur baru ia TIDAK boleh menambah saldo, karena
+// daftar hash memang sudah tidak ada di klien sama sekali.
+const cliNotConfigured = await redeemTokenCode(batchCode1, {
+  storage: clientStore,
+  fetchFn: mockRedeemFetch(503, { ok: false, code: 'not_configured', error: 'PESAN-BELUM-AKTIF' }),
+})
 check(
-  'Token: penanda terpakai bersifat per perangkat (perangkat lain = catatan baru)',
-  redeemOtherDevice.ok === true && getCredits(otherDeviceStore) === 1,
-  'sesuai batas jujur yang dicatat di ROADMAP',
+  'Token klien: 503 not_configured → gagal berkode not_configured dengan pesan server; kode sah pun tidak menukar secara lokal',
+  cliNotConfigured.ok === false &&
+    cliNotConfigured.code === 'not_configured' &&
+    cliNotConfigured.message === 'PESAN-BELUM-AKTIF' &&
+    getCredits(clientStore) === 1,
+  `hasil ${JSON.stringify(cliNotConfigured)}`,
+)
+const cliInvalidEn = await redeemTokenCode('CVAI-ZZZZZZ', {
+  storage: clientStore,
+  lang: 'en',
+  fetchFn: mockRedeemFetch(400, { ok: false, code: 'invalid' }),
+})
+check(
+  'Token klien: lang en → pesan katalog klien berbahasa Inggris bila server tidak mengirim teks',
+  cliInvalidEn.ok === false &&
+    cliInvalidEn.code === 'invalid' &&
+    cliInvalidEn.message.includes('not recognized'),
+  `pesan "${cliInvalidEn.ok === false ? cliInvalidEn.message.slice(0, 50) : ''}…"`,
 )
 
 // ---------- Uji validasi token di server (endpoint redeem, 2026-11-29) ----------
@@ -5048,20 +5120,24 @@ Saya belum memiliki sertifikat apa pun saat ini.`,
   // tidak bisa diuji perilaku dari Node): token dipotong SEBELUM hasil
   // tampil; dropzone bisa dioperasikan papan ketik; pemulihan tab basi
   // dibatasi + dibersihkan; log server tanpa cuplikan jawaban model;
-  // impor tokenCodes berekstensi .js di rantai serverless.
+  // sejak cutover 2026-11-29 payment.ts TIDAK lagi mengimpor daftar
+  // hash token (hash keluar dari bundle klien; hanya endpoint server
+  // yang mengimpornya, dengan ekstensi .js — diuji di blok server).
   const appText = readSrc('src/App.tsx')
   const mainText = readSrc('src/main.tsx')
   const apiText = readSrc('api/analyze-ai.ts')
   const paymentText = readSrc('src/lib/payment.ts')
   check(
-    'Audit 2026-11-29: perbaikan struktural terpasang (konsumsi token, dropzone, tab basi, log, impor .js)',
+    'Audit 2026-11-29: perbaikan struktural terpasang (konsumsi token, dropzone, tab basi, log, hash token keluar dari klien)',
     appText.includes('aiTokenUsedElsewhere') &&
       appText.includes('onKeyDown') &&
       mainText.includes('MAX_CHUNK_RELOADS') &&
       mainText.includes('chunk-reload-notice') &&
       !apiText.includes('cuplikan:') &&
-      paymentText.includes("from './tokenCodes.js'"),
-    'token hanya terpotong sebelum hasil tampil; dropzone merespons Enter/Spasi; muat ulang basi maks 2× + pemberitahuan; log tanpa isi jawaban; impor .js eksplisit',
+      !paymentText.includes("from './tokenCodes") &&
+      !paymentText.includes('TOKEN_CODE_HASHES') &&
+      appText.includes('redeemTokenCode(redeemInput, { lang })'),
+    'token hanya terpotong sebelum hasil tampil; dropzone merespons Enter/Spasi; muat ulang basi maks 2× + pemberitahuan; log tanpa isi jawaban; klien menukar kode lewat server tanpa daftar hash',
   )
 
   // (21) Halaman statis jujur & lengkap: artikel tidak lagi menjanjikan
