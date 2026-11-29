@@ -131,6 +131,10 @@ const UI_TEXT = {
       `Skor relevansi ringkasan mengikuti posisi: ${summaryRole}; relevansi pengalaman mengikuti posisi: ${experienceRole} — posisi lain tetap dirinci di bawah.`,
     winnerNoteSingle: (role: string) =>
       `Skor relevansi dinilai untuk posisi: ${role}.`,
+    roleCompareTitle: 'Perbandingan per Posisi',
+    roleCompareSummary: 'Ringkasan',
+    roleCompareExperience: 'Pengalaman',
+    roleCompareTotal: 'Total',
     jobDescLabel: 'Deskripsi lowongan',
     jobDescPlaceholder:
       'Tempel deskripsi lowongan untuk mengecek kecocokan kata kunci dengan CV-mu.',
@@ -277,6 +281,10 @@ const UI_TEXT = {
       `Summary relevance follows the position: ${summaryRole}; experience relevance follows the position: ${experienceRole} — the other positions are still broken down below.`,
     winnerNoteSingle: (role: string) =>
       `Relevance scores are assessed for the position: ${role}.`,
+    roleCompareTitle: 'Comparison by Position',
+    roleCompareSummary: 'Summary',
+    roleCompareExperience: 'Experience',
+    roleCompareTotal: 'Total',
     jobDescLabel: 'Job description',
     jobDescPlaceholder:
       "Paste the job description to check how well its keywords match your CV.",
@@ -2039,6 +2047,56 @@ export default function App() {
                             )}
                     </p>
                   )}
+
+                {/* Perbandingan per posisi (hanya ≥2 posisi efektif):
+                    nilai relevansi tiap posisi + total hipotetisnya.
+                    Nilai yang dipakai skor utama ditebalkan — pemenang
+                    ringkasan & pengalaman bisa berbeda posisi, dan
+                    total utama bisa lebih tinggi dari semua total di
+                    sini karena ia menggabungkan kedua pemenang itu. */}
+                {result.roleComparisons && result.roleComparisons.length >= 2 && (
+                  <div className="role-compare">
+                    <h4 className="role-compare-title">{t.roleCompareTitle}</h4>
+                    <ul className="role-compare-list">
+                      {result.roleComparisons.map((rc) => (
+                        <li className="role-compare-row" key={rc.role}>
+                          <span className="role-compare-role">
+                            {historyRoleLabel(rc.role, lang)}
+                          </span>
+                          <span className="role-compare-vals">
+                            <span
+                              className={
+                                result.relevanceWinners.ringkasan === rc.role
+                                  ? 'rc-val rc-win'
+                                  : 'rc-val'
+                              }
+                            >
+                              {t.roleCompareSummary}{' '}
+                              {rc.ringkasan ? `${rc.ringkasan.score}/${rc.ringkasan.max}` : '—'}
+                            </span>
+                            {' · '}
+                            <span
+                              className={
+                                result.relevanceWinners.pengalaman === rc.role
+                                  ? 'rc-val rc-win'
+                                  : 'rc-val'
+                              }
+                            >
+                              {t.roleCompareExperience}{' '}
+                              {rc.pengalaman
+                                ? `${rc.pengalaman.score}/${rc.pengalaman.max}`
+                                : '—'}
+                            </span>
+                            {' · '}
+                            <span className={rc.total === result.total ? 'rc-val rc-win' : 'rc-val'}>
+                              {t.roleCompareTotal} {rc.total}/100
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
 
               {result.priorities.length > 0 && (

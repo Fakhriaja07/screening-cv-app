@@ -4538,6 +4538,118 @@ check(
   )
 }
 
+// ---------- Perbandingan per posisi (total hipotetis per posisi) — 2026-11-29 ----------
+// Keputusan pengguna: bila >1 posisi dipilih, kartu hasil menampilkan
+// perbandingan per posisi — nilai relevansi tiap posisi + total yang
+// diperoleh bila CV dinilai sepenuhnya untuk posisi itu. Invarian
+// kuncinya: total per posisi pada lari banyak posisi HARUS sama dengan
+// total lari posisi-tunggal posisi itu (agregasi yang sama di dalam
+// analyzeCv, bukan rumus terpisah di UI), termasuk saat mode lowongan
+// (penskalaan ×0,8) aktif.
+{
+  const relScore = (r: ReturnType<typeof analyzeCv>, id: string) =>
+    r.aspects.flatMap((a) => a.checks).find((c) => c.id === id)?.score
+  const relMax = (r: ReturnType<typeof analyzeCv>, id: string) =>
+    r.aspects.flatMap((a) => a.checks).find((c) => c.id === id)?.max
+
+  const assertInvariant = (
+    label: string,
+    cv: string,
+    roles: string[],
+    extra: { jobDesc?: string } = {},
+  ) => {
+    const multi = analyzeCv(cv, { targetRoles: roles, ...extra })
+    const comps = multi.roleComparisons ?? []
+    let ok = comps.length === roles.length && comps.every((c, i) => c.role === roles[i])
+    let detail = `total utama ${multi.total}`
+    for (const c of comps) {
+      const single = analyzeCv(cv, { targetRole: c.role, ...extra })
+      ok =
+        ok &&
+        c.total === single.total &&
+        c.ringkasan?.score === relScore(single, 'relevansi-ringkasan') &&
+        c.pengalaman?.score === relScore(single, 'relevansi-pengalaman') &&
+        c.ringkasan?.max === relMax(single, 'relevansi-ringkasan') &&
+        c.pengalaman?.max === relMax(single, 'relevansi-pengalaman') &&
+        multi.total >= c.total
+      detail += `; ${c.role}: total ${c.total} (tunggal ${single.total})`
+    }
+    check(
+      `Perbandingan posisi: invarian total per posisi = lari tunggal (${label})`,
+      ok,
+      detail,
+    )
+  }
+
+  assertInvariant('CV menengah, 2 posisi', MEDIUM_CV, ['Data Analyst', 'Administrasi'])
+  assertInvariant('CV menengah, urutan dibalik', MEDIUM_CV, ['Administrasi', 'Data Analyst'])
+  assertInvariant('CV menengah, 3 posisi', MEDIUM_CV, ['Data Analyst', 'Administrasi', 'Kasir'])
+  assertInvariant('CV kuat, 2 posisi', SAMPLE_CV, ['Data Analyst', 'Administrasi'])
+  assertInvariant('CV lemah, 2 posisi', WEAK_CV, ['Administrasi', 'Data Analyst'])
+  assertInvariant('CV menengah + lowongan, 2 posisi', MEDIUM_CV, ['Data Analyst', 'Administrasi'], {
+    jobDesc: JOB_ADMIN,
+  })
+  assertInvariant('CV kuat + lowongan, 2 posisi', SAMPLE_CV, ['Data Analyst', 'Administrasi'], {
+    jobDesc: JOB_DATA,
+  })
+
+  // Pemenang terpisah: ringkasan mengikuti satu posisi, pengalaman
+  // posisi lain — total utama menggabungkan kedua pemenang sehingga
+  // LEBIH TINGGI dari semua total per posisi. Itu benar dan memang
+  // begitu yang ditampilkan (tidak dipaksa sama dengan salah satunya).
+  const SPLIT_CV = `Sari Wulandari
+sari.wulandari@gmail.com | 0813-1111-2222 | linkedin.com/in/sariwulandari
+
+Ringkasan
+Data analyst yang terampil mengolah data penjualan menjadi laporan dan visualisasi untuk membantu keputusan bisnis perusahaan setiap bulan.
+
+Pengalaman
+Staff Administrasi — PT Maju Bersama (2021 - 2024)
+- Mengarsipkan dokumen dan surat masuk perusahaan.
+- Mengetik laporan administrasi untuk keperluan kantor.
+- Melayani tamu yang datang ke kantor.
+
+Pendidikan
+SMA Negeri 2 Bandung (2018 - 2021)
+
+Keahlian
+Microsoft Word, Microsoft Excel, Mengetik, Pengarsipan, Administrasi`
+  const split = analyzeCv(SPLIT_CV, { targetRoles: ['Data Analyst', 'Administrasi'] })
+  check(
+    'Perbandingan posisi: pemenang terpisah → total utama di atas semua total per posisi',
+    split.relevanceWinners.ringkasan === 'Data Analyst' &&
+      split.relevanceWinners.pengalaman === 'Administrasi' &&
+      (split.roleComparisons ?? []).length === 2 &&
+      (split.roleComparisons ?? []).every((c) => split.total > c.total),
+    `pemenang: ringkasan ${split.relevanceWinners.ringkasan}, pengalaman ${split.relevanceWinners.pengalaman}; total utama ${split.total} vs per posisi ${(split.roleComparisons ?? []).map((c) => `${c.role} ${c.total}`).join(', ')}`,
+  )
+
+  // 0/1 posisi efektif: bidang tidak disertakan sama sekali (hasil
+  // lama byte-identical) — termasuk campuran satu posisi berkriteria
+  // dengan satu posisi tanpa kata bermakna ("IT" tidak ditebak
+  // glosarium, jadi tidak bisa dinilai relevansinya).
+  check(
+    'Perbandingan posisi: 0/1 posisi efektif → tanpa bidang roleComparisons',
+    analyzeCv(MEDIUM_CV).roleComparisons === undefined &&
+      !('roleComparisons' in analyzeCv(MEDIUM_CV)) &&
+      analyzeCv(MEDIUM_CV, { targetRole: 'Administrasi' }).roleComparisons === undefined &&
+      analyzeCv(MEDIUM_CV, { targetRoles: ['IT', 'Data Analyst'] }).roleComparisons ===
+        undefined,
+    'bidang hanya ada bila ≥2 posisi efektif',
+  )
+
+  // Blok tampil di kartu hasil dari bidang hasil, dwibahasa.
+  check(
+    'Perbandingan posisi: blok terpasang di App (judul dwibahasa + penanda pemenang)',
+    appTsxText.includes('result.roleComparisons') &&
+      appTsxText.includes('roleCompareTitle') &&
+      appTsxText.includes("'Perbandingan per Posisi'") &&
+      appTsxText.includes("'Comparison by Position'") &&
+      appTsxText.includes('rc-win'),
+    'kartu hasil merender roleComparisons; nilai penentu skor utama ditebalkan',
+  )
+}
+
 if (failures > 0) {
   console.error(`\n${failures} uji GAGAL`)
   process.exit(1)

@@ -90,6 +90,26 @@ export interface AnalysisResult {
     ringkasan: string | null
     pengalaman: string | null
   }
+  // Perbandingan per posisi — HANYA ada bila ≥2 posisi efektif (yang
+  // punya kata bermakna) dipilih; pada 0/1 posisi bidang ini tidak
+  // disertakan sama sekali agar hasil lama byte-identical. `total`
+  // adalah total hipotetis posisi itu: skor yang diperoleh bila KEDUA
+  // pemeriksaan relevansi mengikuti posisi tersebut, dihitung dengan
+  // agregasi yang sama persis seperti total utama. Total utama tetap
+  // best-match per pemeriksaan, jadi bisa LEBIH TINGGI dari semua
+  // total per posisi bila pemenang kedua pemeriksaan berbeda — itu
+  // memang benar, bukan kesalahan.
+  roleComparisons?: RoleComparison[]
+}
+
+// Satu baris perbandingan untuk satu posisi efektif: nilai kedua
+// pemeriksaan relevansi untuk posisi itu (null bila pemeriksaan itu
+// tidak berjalan) dan total hipotetisnya.
+export interface RoleComparison {
+  role: string
+  ringkasan: { score: number; max: number } | null
+  pengalaman: { score: number; max: number } | null
+  total: number
 }
 
 export interface AnalyzeOptions {
@@ -2223,10 +2243,14 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     return { score, message }
   }
 
+  // Hasil penilaian SETIAP posisi disimpan (bukan hanya pemenangnya)
+  // sebagai bahan perbandingan per posisi di akhir fungsi.
+  const summaryEvals: { role: string; score: number }[] = []
   let summaryWinner: { role: string; score: number; message: string } | null = null
   if (hasRole) {
     for (const s of scoredRoles) {
       const ev = evalSummaryRelevance(s.role, s.words)
+      summaryEvals.push({ role: s.role, score: ev.score })
       if (!summaryWinner || ev.score > summaryWinner.score) {
         summaryWinner = { role: s.role, score: ev.score, message: ev.message }
       }
@@ -2466,10 +2490,12 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     return { score, message }
   }
 
+  const experienceEvals: { role: string; score: number }[] = []
   let experienceWinner: { role: string; score: number; message: string } | null = null
   if (hasRole) {
     for (const s of scoredRoles) {
       const ev = evalExperienceRelevance(s.role, s.words)
+      experienceEvals.push({ role: s.role, score: ev.score })
       if (!experienceWinner || ev.score > experienceWinner.score) {
         experienceWinner = { role: s.role, score: ev.score, message: ev.message }
       }
@@ -2909,6 +2935,68 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     }
   }
 
+  // ===== Perbandingan per posisi (tampilan saja; skor utama tidak berubah) =====
+  // Hanya bila ≥2 posisi efektif: untuk tiap posisi, rakit aspek
+  // variannya dengan MENGGANTI skor kedua pemeriksaan relevansi
+  // memakai hasil posisi itu, lalu menjalankan agregasi yang sama
+  // persis seperti total utama — aspek dasar yang sama, penskalaan
+  // ×0,8 (scaleAspect yang sama) dan skor Kecocokan Lowongan yang
+  // sama bila mode lowongan aktif. Nilai komponen yang disimpan
+  // dibaca dari aspek varian final itu, jadi persis seperti yang
+  // tampil pada lari posisi-tunggal posisi tersebut (termasuk
+  // maks yang ikut terskala pada mode lowongan). Karena itu total
+  // per posisi X selalu sama dengan total lari posisi-tunggal X
+  // untuk CV yang sama.
+  let roleComparisons: RoleComparison[] | undefined
+  if (scoredRoles.length >= 2) {
+    const finalizeVariant = (
+      ringkasanScore: number,
+      pengalamanScore: number,
+    ): AspectResult[] => {
+      const variantBase: AspectResult[] = aspectDefs.map((a) => {
+        const checks = a.checks.map((c) =>
+          c.id === 'relevansi-ringkasan'
+            ? { ...c, score: ringkasanScore, status: statusOf(ringkasanScore, c.max) }
+            : c.id === 'relevansi-pengalaman'
+              ? { ...c, score: pengalamanScore, status: statusOf(pengalamanScore, c.max) }
+              : c,
+        )
+        return {
+          name: a.name,
+          max: a.max,
+          score: checks.reduce((sum, c) => sum + c.score, 0),
+          checks,
+        }
+      })
+      if (!jobMatchApplied || !keywords) return variantBase
+      const jobScore = Math.round((keywords.percent / 100) * 20)
+      return [
+        ...variantBase.map((a) => scaleAspect(a, 0.8)),
+        // Skor aspek lowongan tidak bergantung posisi; pemeriksaannya
+        // sendiri tidak dibaca dari varian ini, jadi checks dikosongkan.
+        { name: ASPECT.jobMatch, max: 20, score: jobScore, checks: [] },
+      ]
+    }
+    roleComparisons = scoredRoles.map((s) => {
+      const ringkasanEv = summaryEvals.find((e) => e.role === s.role)
+      const pengalamanEv = experienceEvals.find((e) => e.role === s.role)
+      const variant = finalizeVariant(ringkasanEv?.score ?? 0, pengalamanEv?.score ?? 0)
+      const variantChecks = variant.flatMap((a) => a.checks)
+      const ringkasanCheck = variantChecks.find((c) => c.id === 'relevansi-ringkasan')
+      const pengalamanCheck = variantChecks.find((c) => c.id === 'relevansi-pengalaman')
+      return {
+        role: s.role,
+        ringkasan: ringkasanCheck
+          ? { score: ringkasanCheck.score, max: ringkasanCheck.max }
+          : null,
+        pengalaman: pengalamanCheck
+          ? { score: pengalamanCheck.score, max: pengalamanCheck.max }
+          : null,
+        total: variant.reduce((sum, a) => sum + a.score, 0),
+      }
+    })
+  }
+
   return {
     total,
     label,
@@ -2924,5 +3012,8 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
       ringkasan: summaryWinner?.role ?? null,
       pengalaman: experienceWinner?.role ?? null,
     },
+    // Bidang ini hanya disertakan bila benar-benar ada (≥2 posisi
+    // efektif) — hasil 0/1 posisi tetap byte-identical dengan lama.
+    ...(roleComparisons ? { roleComparisons } : {}),
   }
 }
