@@ -67,10 +67,70 @@ async function extractPdf(buffer: ArrayBuffer, lang: Lang): Promise<string> {
   return pages.join('\n')
 }
 
-async function extractDocx(buffer: ArrayBuffer): Promise<string> {
+// XML bagian Word → teks polos: paragraf menjadi baris baru, semua
+// tag dibuang, entitas XML dasar diuraikan (&amp; terakhir agar tidak
+// menguraikan dua kali).
+function docxPartXmlToText(xml: string): string {
+  return xml
+    .replace(/<\/w:p>/g, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_m, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&amp;/g, '&')
+    .trim()
+}
+
+// Validasi DOCX + ekstraksi bagian yang TIDAK dibaca mammoth
+// (header/footer), dipisah agar bisa diuji sendiri: build Node dari
+// mammoth tidak menerima masukan arrayBuffer (hanya build browser),
+// jadi jalur mammoth penuh hanya berjalan di peramban.
+export async function readDocxExtras(
+  buffer: ArrayBuffer,
+  lang: Lang,
+): Promise<{ headers: string[]; footers: string[] }> {
+  const JSZip = (await import('jszip')).default
+  const zip = await JSZip.loadAsync(buffer)
+  // ZIP yang bukan DOCX (XLSX/PPTX/ODT/arsip biasa) tidak punya
+  // word/document.xml — sebut keadaannya apa adanya (sapuan bug
+  // 2026-11-29), bukan "file mungkin rusak" seperti sebelumnya.
+  if (!zip.file('word/document.xml')) {
+    throw new FriendlyFileError(
+      msg(
+        lang,
+        'File ini berkas ZIP, tetapi bukan dokumen Word (DOCX) — mungkin berkas Office lain (Excel/PowerPoint) atau arsip biasa. Unggah CV dalam format PDF, DOCX, atau TXT.',
+        'This file is a ZIP archive but not a Word document (DOCX) — it may be another Office file (Excel/PowerPoint) or a plain archive. Upload your CV as a PDF, DOCX, or TXT file.',
+      ),
+    )
+  }
+  // Header/footer Word TIDAK dibaca mammoth (sapuan bug 2026-11-29):
+  // banyak templat CV menaruh nama, email, dan nomor HP di header,
+  // dan sebelumnya teks itu hilang diam-diam sehingga analisis
+  // menghukum kontak yang sebenarnya ada. Kini bagian header/footer
+  // diekstrak juga dari XML-nya: header sebelum isi, footer sesudah.
+  const partNames = Object.keys(zip.files)
+    .filter((n) => /^word\/(header|footer)\d*\.xml$/.test(n))
+    .sort()
+  const headers: string[] = []
+  const footers: string[] = []
+  for (const name of partNames) {
+    const file = zip.file(name)
+    if (!file) continue
+    const text = docxPartXmlToText(await file.async('string'))
+    if (!text) continue
+    if (name.startsWith('word/header')) headers.push(text)
+    else footers.push(text)
+  }
+  return { headers, footers }
+}
+
+async function extractDocx(buffer: ArrayBuffer, lang: Lang): Promise<string> {
+  const { headers, footers } = await readDocxExtras(buffer, lang)
   const mammoth = (await import('mammoth')).default
   const result = await mammoth.extractRawText({ arrayBuffer: buffer })
-  return result.value
+  return [...headers, result.value, ...footers].filter((p) => p.trim()).join('\n')
 }
 
 // Dekode TXT sadar encoding (audit 2026-11-29): file.text() selalu
@@ -157,8 +217,9 @@ export async function extractTextFromFile(file: File, lang: Lang = 'id'): Promis
     }
   } else if (isZip || name.endsWith('.docx')) {
     try {
-      text = await extractDocx(buffer)
-    } catch {
+      text = await extractDocx(buffer, lang)
+    } catch (e) {
+      if (e instanceof FriendlyFileError) throw e
       throw new Error(
         msg(
           lang,

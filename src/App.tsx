@@ -55,6 +55,15 @@ import { filterRoleOptions, roleOptionLabel, type RoleOption } from './lib/roleO
 import type { Lang } from './lib/lang'
 
 
+// Batas panjang Analisis AI — cermin dari MAX_CV_CHARS dan
+// MAX_JOBDESC_CHARS di api/analyze-ai.ts (jaga agar tetap sama).
+// Ditampilkan di formulir agar pengguna tahu SEBELUM mengklik
+// (sapuan bug 2026-11-29): sebelumnya batas ini hanya ditegakkan
+// server, dan pengguna CV panjang baru mengetahuinya setelah
+// panggilan AI-nya ditolak.
+const AI_MAX_CV_CHARS = 12_000
+const AI_MAX_JOBDESC_CHARS = 6_000
+
 // ---------- Kamus teks antarmuka (saklar bahasa ID/EN) ----------
 // String polos UI tinggal di sini; blok JSX kaya (pengantar kartu AI,
 // pay-intro QRIS, catatan hero, footer, langkah bayar) dirender
@@ -449,6 +458,7 @@ function PriorityRow({
   const generic = getCheckExample(check.id, lang)
   const example = personal ?? generic
   const detailId = `priority-detail-${check.id}`
+  const exampleId = `priority-example-${check.id}`
   return (
     <li className={`check-row priority-row status-${check.status}`}>
       <button
@@ -482,12 +492,13 @@ function PriorityRow({
                   className="example-toggle"
                   onClick={() => setOpen((o) => !o)}
                   aria-expanded={open}
+                  aria-controls={exampleId}
                 >
                   {open ? t.hideExample : t.viewExample}
                 </button>
                 {open &&
                   (personal ? (
-                    <div className="example-box example-box-personal">
+                    <div className="example-box example-box-personal" id={exampleId}>
                       <span className="example-label">{t.personalLabel}</span>
                       <p className="example-before">
                         <span className="example-tag">{t.beforeTag}</span> {personal.kutipanAsli}
@@ -498,7 +509,7 @@ function PriorityRow({
                       <p className="example-note">{personal.catatan}</p>
                     </div>
                   ) : generic ? (
-                    <div className="example-box">
+                    <div className="example-box" id={exampleId}>
                       <span className="example-label">{t.genericLabel}</span>
                       <p className="example-before">
                         <span className="example-tag">{t.beforeTag}</span> {generic.sebelum}
@@ -748,10 +759,25 @@ function RoleMultiCombobox({
           onChange={(e) => {
             const v = e.target.value
             if (v.includes(',')) {
-              // Koma menyelesaikan chip dari teks sebelum koma pertama.
-              const part = v.split(',')[0]
-              if (tryAdd(part)) onDraftChange('')
-              else onDraftChange(part)
+              // Koma menyelesaikan chip — SEMUA segmen diproses satu
+              // per satu (sapuan bug 2026-11-29): sebelumnya hanya
+              // segmen pertama yang diambil dan sisa tempelan sesudah
+              // koma pertama dibuang diam-diam, jadi menempel
+              // "Data Analyst, Akuntansi, HR" hanya mendaftarkan satu
+              // posisi. Segmen yang gagal (duplikat/penuh) disisakan
+              // sebagai draf agar tidak ada teks yang hilang.
+              const segments = v.split(',')
+              let leftover = ''
+              segments.forEach((seg, i) => {
+                const isLast = i === segments.length - 1
+                if (isLast && seg.trim() === '') return // koma di akhir: tidak ada sisa
+                if (leftover) {
+                  leftover += `,${seg}`
+                } else if (!tryAdd(seg)) {
+                  leftover = seg
+                }
+              })
+              onDraftChange(leftover)
               return
             }
             onDraftChange(v)
@@ -872,6 +898,10 @@ export default function App() {
   // posisi utama = elemen pertama (analyzedRole di bawah).
   const [analyzedRoles, setAnalyzedRoles] = useState<string[]>([])
   const [analyzedJobDesc, setAnalyzedJobDesc] = useState('')
+  // Nama berkas yang diteruskan ke analyzeCv saat analisis terakhir
+  // (undefined untuk teks tempel) — disimpan agar analisis ulang
+  // karena ganti bahasa memakai masukan yang persis sama.
+  const [analyzedFileName, setAnalyzedFileName] = useState<string | undefined>(undefined)
   // Tanggal analisis terakhir — dipakai di kepala laporan PDF unduhan.
   const [analysisDate, setAnalysisDate] = useState<Date | null>(null)
   const [fileName, setFileName] = useState('')
@@ -899,8 +929,9 @@ export default function App() {
   // kosong bila analisis dijalankan tanpa posisi.
   const [aiRoleLabels, setAiRoleLabels] = useState<string[]>([])
   // Daftar posisi efektif dari formulir saat ini (chip + draf teks
-  // bebas), dinormalkan (maks 3, tanpa duplikat) — dipakai kartu
-  // Daftar Skill dan jalur AI tanpa hasil.
+  // bebas), dinormalkan (maks 3, tanpa duplikat) — dipakai jalur AI
+  // tanpa hasil standar. (Kartu Daftar Skill memakai snapshot
+  // analyzedRoles sejak sapuan bug 2026-11-29.)
   const effectiveRoles = useMemo(
     () => normalizeTargetRoles([...targetRoles, roleDraft]),
     [targetRoles, roleDraft],
@@ -911,6 +942,9 @@ export default function App() {
   const analyzedRole = analyzedRoles[0] ?? ''
   const [aiError, setAiError] = useState('')
   const [downloadError, setDownloadError] = useState('')
+  // Keadaan sibuk tombol unduh laporan (sapuan bug 2026-11-29):
+  // tanpa ini klik ganda menghasilkan dua unduhan berkas yang sama.
+  const [downloadBusy, setDownloadBusy] = useState(false)
   // Sinyal aliran streaming: event pertama sudah tiba (pemicu tahapan
   // loading panel AI). Teks penalaran mentah model TIDAK disimpan dan
   // TIDAK ditampilkan lagi (keputusan pengguna 2026-11-26) — panel
@@ -958,6 +992,29 @@ export default function App() {
     }, 500)
     return () => window.clearInterval(id)
   }, [aiLoading])
+
+  // Ganti bahasa di tengah hasil: hasil standar adalah snapshot yang
+  // dibuat dengan bahasa saat analisis, jadi tanpa ini layar menjadi
+  // campuran dua bahasa (judul kartu berbahasa baru, isi prioritas &
+  // pesan pemeriksaan tetap bahasa lama) — sapuan bug 2026-11-29.
+  // analyzeCv murni dan paritas skor ID/EN teruji identik, jadi
+  // analisis ulang dari snapshot yang sama aman: skor tidak berubah,
+  // hanya bahasanya. Hasil AI tidak disentuh — bahasanya memang
+  // mengikuti bahasa CV, bukan saklar.
+  useEffect(() => {
+    if (!result) return
+    setResult(
+      analyzeCv(analyzedText, {
+        targetRoles: analyzedRoles,
+        jobDesc: analyzedJobDesc,
+        fileName: analyzedFileName,
+        lang,
+      }),
+    )
+    // Hanya berjalan saat bahasa berubah; snapshot lain sengaja
+    // bukan dependensi agar analisis baru tidak memicu lingkar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang])
 
   // Pra-muat modul PDF begitu hasil AI tampil: chunk-nya diambil selagi
   // deployment yang memuat tab ini masih aktif. Tanpa ini, deploy baru
@@ -1019,22 +1076,53 @@ export default function App() {
     const roles = normalizeTargetRoles([...targetRoles, roleDraft])
     setTargetRoles(roles)
     setRoleDraft('')
+    const usedFileName = fileText !== '' && cvText === fileText ? fileName : undefined
     const res = analyzeCv(cvText, {
       targetRoles: roles,
       jobDesc,
-      fileName: fileText !== '' && cvText === fileText ? fileName : undefined,
+      fileName: usedFileName,
       lang,
     })
+    // Hasil AI milik analisis sebelumnya TIDAK boleh menempel ke
+    // hasil baru (sapuan bug 2026-11-29): sebelumnya blok AI, label
+    // posisi AI, bilah "Analisis selesai", dan isi PDF unduhan tetap
+    // milik CV lama sementara skor sudah milik CV baru — pengguna
+    // bisa mengunduh laporan gabungan dua CV berbeda. Naikkan juga
+    // penanda generasi agar AI yang masih berjalan untuk CV lama
+    // dibuang saat tiba (tokennya tidak terpotong, sama seperti
+    // jalur Reset).
+    aiRunRef.current += 1
+    setAiResult(null)
+    setAiRoleLabels([])
+    setAiRunDone(false)
+    setAiError('')
+    setDownloadError('')
     setResult(res)
     setAnalyzedText(cvText)
     setAnalyzedRoles(roles)
     setAnalyzedJobDesc(jobDesc)
+    setAnalyzedFileName(usedFileName)
     setAnalysisDate(new Date())
     // Fase 1: simpan skor ke riwayat perangkat (hanya skor — teks CV tidak
     // disimpan) dan ingat entri sebelumnya untuk perbandingan sebelum → sesudah.
     // Entri kini menyimpan SELURUH daftar posisi (roles), bukan hanya utama.
-    setPrevEntry(loadHistory()[0] ?? null)
-    setHistory(addHistoryEntry(entryFromResult(res, roles[0] ?? '', new Date(), roles)))
+    // Analisis yang hasilnya PERSIS sama dengan entri teratas (klik
+    // ganda / klik ulang tanpa perubahan) tidak ditambahkan lagi
+    // (sapuan bug 2026-11-29): duplikatnya memenuhi riwayat dan
+    // mendorong entri lama yang berguna keluar dari batas 10.
+    const newEntry = entryFromResult(res, roles[0] ?? '', new Date(), roles)
+    const currentHistory = loadHistory()
+    const topEntry = currentHistory[0] ?? null
+    setPrevEntry(topEntry)
+    const isSameAsTop =
+      topEntry !== null &&
+      topEntry.total === newEntry.total &&
+      historyRoleSetsMatch(entryRoles(topEntry), roles) &&
+      topEntry.aspects.length === newEntry.aspects.length &&
+      topEntry.aspects.every(
+        (a, i) => a.score === newEntry.aspects[i].score && a.max === newEntry.aspects[i].max,
+      )
+    setHistory(isSameAsTop ? currentHistory : addHistoryEntry(newEntry))
     requestAnimationFrame(() => {
       resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
@@ -1050,6 +1138,11 @@ export default function App() {
     // Batalkan secara logis analisis AI yang mungkin masih berjalan:
     // hasilnya akan dibuang saat tiba (lihat handleAiAnalyze).
     aiRunRef.current += 1
+    // Batalkan juga pembacaan berkas yang mungkin masih berjalan
+    // (sapuan bug 2026-11-29): tanpa ini, pembacaan yang selesai
+    // sesudah Reset mengisi kembali teks CV yang baru dikosongkan.
+    fileReadSeq.current += 1
+    setLoadingFile(false)
     setCvText('')
     setTargetRoles([])
     setRoleDraft('')
@@ -1058,6 +1151,7 @@ export default function App() {
     setAnalyzedText('')
     setAnalyzedRoles([])
     setAnalyzedJobDesc('')
+    setAnalyzedFileName(undefined)
     setAnalysisDate(null)
     setFileName('')
     setFileText('')
@@ -1109,14 +1203,33 @@ export default function App() {
         setPayOpen(false)
       } else {
         // Kegagalan sisi pengguna (kode salah/sudah dipakai/dibatas)
-        // menghitung ke kunci lokal 5×; gangguan layanan dan keadaan
-        // belum-terkonfigurasi BUKAN kesalahan pengguna, jadi tidak
-        // ikut mengunci formulir.
-        if (res.code !== 'unavailable' && res.code !== 'not_configured') {
+        // menghitung ke kunci lokal 5×; gangguan layanan, keadaan
+        // belum-terkonfigurasi, dan kode yang ternyata sudah ditukar
+        // sendiri di perangkat ini BUKAN kesalahan pengguna, jadi
+        // tidak ikut mengunci formulir.
+        if (
+          res.code !== 'unavailable' &&
+          res.code !== 'not_configured' &&
+          res.code !== 'already_redeemed'
+        ) {
           setRedeemFails((f) => f + 1)
         }
         setRedeemMsg({ ok: false, text: res.message })
       }
+    } catch {
+      // redeemTokenCode mengubah semua kegagalannya menjadi hasil,
+      // jadi lemparan hanya bisa datang dari lapisan di luarnya
+      // (mis. Web Locks menolak permintaan kunci) — sebelumnya
+      // penolakan itu menjadi unhandled rejection tanpa pesan apa
+      // pun (sapuan bug 2026-11-29). Tampilkan pesan gangguan yang
+      // jujur; kode tidak terpakai oleh kegagalan ini.
+      setRedeemMsg({
+        ok: false,
+        text:
+          lang === 'en'
+            ? 'Something went wrong while redeeming the code. Your code has not been used — please try again.'
+            : 'Terjadi gangguan saat menukarkan kode. Kodemu belum terpakai — silakan coba lagi.',
+      })
     } finally {
       setRedeemBusy(false)
     }
@@ -1287,7 +1400,8 @@ export default function App() {
   // misalnya saat chunk PDF versi lama sudah 404 karena situs
   // diperbarui di tengah sesi pengguna — dan tombol terasa mati.
   async function handleDownloadPdf() {
-    if (!result) return
+    if (!result || downloadBusy) return
+    setDownloadBusy(true)
     setDownloadError('')
     try {
       let pdfLib: typeof import('./lib/pdf')
@@ -1314,6 +1428,8 @@ export default function App() {
           ? 'The PDF file could not be created. Try clicking once more; if it still fails, reload this page — the site may have just been updated (the AI results on this page will be lost after a reload).'
           : 'Berkas PDF gagal dibuat. Coba klik sekali lagi; bila tetap gagal, muat ulang halaman ini — situs mungkin baru saja diperbarui (hasil AI di halaman ini akan hilang setelah muat ulang).',
       )
+    } finally {
+      setDownloadBusy(false)
     }
   }
 
@@ -1470,6 +1586,15 @@ export default function App() {
           placeholder="CVAI-XXXXXX"
           value={redeemInput}
           onChange={(e) => setRedeemInput(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter = Tukarkan (sapuan bug 2026-11-29): input ini
+            // tidak berada dalam <form>, jadi sebelumnya Enter tidak
+            // melakukan apa pun.
+            if (e.key === 'Enter' && !redeemLocked && !redeemBusy && redeemInput.trim()) {
+              e.preventDefault()
+              void handleRedeemCode()
+            }
+          }}
           disabled={redeemLocked || redeemBusy}
           autoComplete="off"
           autoCapitalize="characters"
@@ -1486,7 +1611,10 @@ export default function App() {
         </button>
       </div>
       {redeemMsg && (
-        <p className={redeemMsg.ok ? 'pay-note redeem-ok' : 'pay-note redeem-err'} role="status">
+        <p
+          className={redeemMsg.ok ? 'pay-note redeem-ok' : 'pay-note redeem-err'}
+          role={redeemMsg.ok ? 'status' : 'alert'}
+        >
           {redeemMsg.text}
         </p>
       )}
@@ -1548,6 +1676,12 @@ export default function App() {
         : {},
     [result, analyzedText, analyzedRole, lang],
   )
+
+  // Panjang teks sumber AI dari SATU sumber yang sama untuk keadaan
+  // tombol dan petunjuk di sebelahnya (sapuan bug 2026-11-29):
+  // sebelumnya tombol memakai snapshot sedangkan petunjuk memakai
+  // kotak teks live, jadi keduanya bisa bertentangan di layar.
+  const aiSourceLength = (result ? analyzedText : cvText).trim().length
 
   return (
     <div className="page" id="atas">
@@ -1689,6 +1823,13 @@ export default function App() {
                 ? `${countWords(cvText)} words detected • ${cvText.length} characters`
                 : `${countWords(cvText)} kata terdeteksi • ${cvText.length} karakter`}
             </small>
+            {cvText.length > AI_MAX_CV_CHARS && (
+              <small className="counter-warn">
+                {lang === 'en'
+                  ? `Over the AI Analysis limit of ${AI_MAX_CV_CHARS.toLocaleString('en-US')} characters — the standard analysis still works, but shorten the text to use AI Analysis.`
+                  : `Melebihi batas Analisis AI ${AI_MAX_CV_CHARS.toLocaleString('id-ID')} karakter — analisis standar tetap bisa, tetapi persingkat teks untuk memakai Analisis AI.`}
+              </small>
+            )}
           </label>
           </div>
 
@@ -1719,6 +1860,18 @@ export default function App() {
               placeholder={t.jobDescPlaceholder}
               rows={5}
             />
+            <small className="counter" aria-live="polite">
+              {lang === 'en'
+                ? `${jobDesc.length} characters • AI Analysis max ${AI_MAX_JOBDESC_CHARS.toLocaleString('en-US')}`
+                : `${jobDesc.length} karakter • maks ${AI_MAX_JOBDESC_CHARS.toLocaleString('id-ID')} untuk Analisis AI`}
+            </small>
+            {jobDesc.length > AI_MAX_JOBDESC_CHARS && (
+              <small className="counter-warn">
+                {lang === 'en'
+                  ? 'This job description is too long for AI Analysis — shorten it to the main requirements.'
+                  : 'Deskripsi lowongan ini terlalu panjang untuk Analisis AI — persingkat ke syarat utamanya.'}
+              </small>
+            )}
           </label>
           </div>
 
@@ -1731,7 +1884,16 @@ export default function App() {
             </div>
 
           <div className="form-actions">
-            <button className="btn btn-primary btn-lg" type="button" onClick={handleAnalyze}>
+            {/* Nonaktif selama berkas masih dibaca (sapuan bug
+                2026-11-29): menganalisis di tengah pembacaan menilai
+                teks lama/kosong, lalu hasil baca yang terlambat
+                menimpa keadaan sesudahnya tanpa penjelasan. */}
+            <button
+              className="btn btn-primary btn-lg"
+              type="button"
+              onClick={handleAnalyze}
+              disabled={loadingFile}
+            >
               <Icon d={I.search} size={18} /> {t.analyzeBtn}
             </button>
             <button className="btn btn-plain" type="button" onClick={handleReset}>
@@ -2049,12 +2211,17 @@ export default function App() {
               {/* ----- DAFTAR SKILL (Fase 2; Template Ringkasan dihapus 2026-11-29) ----- */}
               <CollapsibleCard id="template" iconD={I.book} title={t.templateCardTitle}>
 
-                {/* Daftar skill dirinci PER POSISI: satu blok untuk tiap
-                    posisi efektif (chip + draf). Tanpa posisi, satu blok
-                    fallback persis seperti sebelumnya. */}
-                {(effectiveRoles.length ? effectiveRoles : ['']).map((skillRole) => {
+                {/* Daftar skill dirinci PER POSISI dari SNAPSHOT
+                    analisis (analyzedRoles + analyzedText), sama
+                    seperti semua permukaan hasil lain (sapuan bug
+                    2026-11-29): sebelumnya blok ini membaca formulir
+                    live, jadi mengedit teks/chip sesudah analisis
+                    mengubah centang skill di sebelah skor yang tidak
+                    ikut berubah. Tanpa posisi, satu blok fallback
+                    persis seperti sebelumnya. */}
+                {(analyzedRoles.length ? analyzedRoles : ['']).map((skillRole) => {
                   const roleSkills = getRoleSkills(skillRole, lang)
-                  const skillStatus = checkSkills(cvText, roleSkills.skills)
+                  const skillStatus = checkSkills(analyzedText, roleSkills.skills)
                   const presentCount = skillStatus.filter((s) => s.present).length
                   return (
                     <div key={skillRole || '__umum'}>
@@ -2229,12 +2396,12 @@ export default function App() {
                         className="btn btn-primary btn-lg"
                         type="button"
                         onClick={handleAiAnalyze}
-                        disabled={!aiConsent || aiLoading || (result ? analyzedText : cvText).trim().length < 50}
+                        disabled={!aiConsent || aiLoading || aiSourceLength < 50}
                       >
                         <Icon d={I.spark} size={16} />
                         {aiLoading ? t.aiRunning : aiResult ? t.aiRerun : t.aiRun}
                       </button>
-                      {cvText.trim().length < 50 && (
+                      {aiSourceLength < 50 && (
                         <span className="ai-hint">{t.aiMinHint}</span>
                       )}
                     </div>
@@ -2252,8 +2419,20 @@ export default function App() {
                     petunjuk pengganti di tempat yang sama. */}
                 {aiResult ? (
                   <div className="report-actions ai-report-actions">
-                    <button className="btn btn-secondary" type="button" onClick={handleDownloadPdf}>
-                      <Icon d={I.download} size={16} /> {lang === 'en' ? 'Download Report (PDF)' : 'Unduh Laporan (PDF)'}
+                    <button
+                      className="btn btn-secondary"
+                      type="button"
+                      onClick={handleDownloadPdf}
+                      disabled={downloadBusy}
+                    >
+                      <Icon d={I.download} size={16} />{' '}
+                      {downloadBusy
+                        ? lang === 'en'
+                          ? 'Preparing…'
+                          : 'Menyiapkan…'
+                        : lang === 'en'
+                          ? 'Download Report (PDF)'
+                          : 'Unduh Laporan (PDF)'}
                     </button>
                     <span className="ai-hint">{t.reportHint}</span>
                     {downloadError && (

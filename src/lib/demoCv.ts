@@ -1,10 +1,10 @@
-// CV contoh lemah untuk bagian "Lihat Contoh Hasil" di beranda.
-// Sengaja ditulis seadanya — klise, tanpa angka hasil, ada salah eja —
-// supaya pengunjung bisa melihat contoh keluaran mesin penilaian yang
-// sebenarnya (skor, prioritas perbaikan, dan teks bertanda) tanpa harus
-// mengunggah CV dulu. Ini CV contoh, BUKAN CV pengguna asli dan bukan
-// testimoni. Skornya dihitung langsung oleh analyzeCv saat halaman
-// dimuat, jadi angka yang tampil selalu sama dengan mesin aslinya.
+// FIXTURE PATOKAN — jangan ubah teksnya tanpa menghitung ulang
+// patokan suite. CV contoh lemah, sengaja ditulis seadanya — klise,
+// tanpa angka hasil, ada salah eja. Dulu dipakai sisi "Sebelum" pada
+// section demo "Lihat Contoh Hasil" di beranda (pasangan demo 57→96
+// bersama sampleCv.ts); section itu dihapus pengguna 2026-11-29 dan
+// berkas ini kini hidup hanya sebagai fixture patokan mesin di suite
+// uji. Ini CV contoh, BUKAN CV pengguna asli dan bukan testimoni.
 export const DEMO_WEAK_CV = `Siti Rahmawati
 siti.rahmawati@gmail.com | 0857-1234-5678
 Bandung

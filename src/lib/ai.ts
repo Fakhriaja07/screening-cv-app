@@ -270,6 +270,7 @@ export async function requestAiAnalysis(input: AiRequestInput): Promise<AiAnalys
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), NONSTREAM_CLIENT_TIMEOUT_MS)
   let response: Response
+  let data: unknown = null
   try {
     response = await fetch('/api/analyze-ai', {
       method: 'POST',
@@ -277,6 +278,19 @@ export async function requestAiAnalysis(input: AiRequestInput): Promise<AiAnalys
       body: JSON.stringify(input),
       signal: controller.signal,
     })
+    // Body ikut dibaca SELAGI timer masih hidup (sapuan bug
+    // 2026-11-29): sebelumnya clearTimeout berjalan begitu header
+    // tiba, jadi body yang mengalir lalu menggantung di tengah tidak
+    // pernah diputus — panel "AI sedang memproses" berputar tanpa
+    // batas tanpa pesan galat apa pun. Galat parse biasa tetap
+    // ditelan menjadi data kosong seperti sebelumnya; hanya abort
+    // dari timer yang diteruskan ke penangkap luar.
+    try {
+      data = await response.json()
+    } catch (e) {
+      if (controller.signal.aborted) throw e
+      data = null
+    }
   } catch {
     if (controller.signal.aborted) {
       throw new Error(
@@ -296,13 +310,6 @@ export async function requestAiAnalysis(input: AiRequestInput): Promise<AiAnalys
     )
   } finally {
     clearTimeout(timer)
-  }
-
-  let data: unknown = null
-  try {
-    data = await response.json()
-  } catch {
-    data = null
   }
 
   if (!response.ok) {
@@ -579,14 +586,20 @@ export async function runAiAnalysis(
   // sebelum event pertama maupun di tengah aliran — dicoba sekali
   // lewat cadangan non-streaming, persis pola sebelumnya. Itulah
   // percobaan ulang jalur inti; token tetap hanya terpotong pada
-  // keberhasilan akhir keseluruhan run.
+  // keberhasilan akhir keseluruhan run. Pengecualian (sapuan bug
+  // 2026-11-29): galat 4xx TIDAK dicoba ulang — permintaan yang sama
+  // pasti ditolak lagi dengan cara yang sama, jadi pengguna hanya
+  // menunggu kegagalan ganda (dan pada 429 upstream, panggilan kedua
+  // memperburuk pembatasan). Ini menaati isRetryableAiError modul
+  // ini sendiri, sama seperti jalur batch di bawah.
   let core: AiAnalysis
   try {
     core = await transport.coreStreaming(input, {
       onReasoning: () => {},
       onActivity: () => handlers.onActivity?.(),
     })
-  } catch {
+  } catch (err) {
+    if (!isRetryableAiError(err)) throw err
     core = await transport.corePlain(input)
   }
 

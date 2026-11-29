@@ -1,9 +1,13 @@
-// CV contoh bawaan: CV Bahasa Indonesia yang memang kuat,
-// dipakai sisi "Sesudah" pada section demo "Lihat Contoh Hasil"
-// dan sebagai CV patokan kuat di suite uji. Dengan penilaian berbasis aspek
-// (2026-11-19) skornya 96/100 — kehilangan poin pada aspek sertifikasi
-// (belum ada bagian sertifikasi/pelatihan) dan bahasa (bahasa asing hanya
-// disebut sebagai skill, tanpa bagian/tingkat kemahiran tersendiri).
+// FIXTURE PATOKAN — jangan ubah teksnya tanpa menghitung ulang
+// patokan suite. CV contoh bawaan: CV Bahasa Indonesia yang memang
+// kuat, dipakai sebagai CV patokan kuat di suite uji (skor 96).
+// Dulu berkas ini juga menjadi sisi "Sesudah" section demo "Lihat
+// Contoh Hasil" di beranda; section itu dihapus pengguna 2026-11-29
+// dan berkas ini kini hidup hanya sebagai fixture patokan. Dengan
+// penilaian berbasis aspek (2026-11-19) skornya 96/100 — kehilangan
+// poin pada aspek sertifikasi (belum ada bagian sertifikasi/
+// pelatihan) dan bahasa (bahasa asing hanya disebut sebagai skill,
+// tanpa bagian/tingkat kemahiran tersendiri).
 export const SAMPLE_CV = `Muhammad Fakhri
 Data Analyst
 mfakhri338@gmail.com | +62 812-3456-7890 | linkedin.com/in/mfakhri | github.com/Fakhriaja07

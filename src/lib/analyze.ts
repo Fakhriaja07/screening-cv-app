@@ -259,6 +259,7 @@ const ALL_HEADING_WORDS = [
   'education',
   'keahlian',
   'skill',
+  'skills',
   'kemampuan',
   'kompetensi',
   'tools',
@@ -267,6 +268,7 @@ const ALL_HEADING_WORDS = [
   'project',
   'sertifikasi',
   'certification',
+  'certifications',
   'kontak',
   'contact',
   'bahasa',
@@ -292,7 +294,7 @@ const HEADING_VOCAB = new Set([
   // kata pelengkap yang lazim pada baris heading sungguhan.
   'magang', 'internship', 'kepanitiaan', 'pkl', 'volunteer', 'relawan',
   'kegiatan', 'dan', 'and', 'asing', 'organisasi', 'praktik', 'praktek',
-  'singkat', 'diri', 'teknis', 'pribadi', 'profesional', 'pelatihan',
+  'singkat', 'diri', 'teknis', 'technical', 'core', 'pribadi', 'profesional', 'pelatihan',
   'kursus', 'komputer', 'inggris', 'mandarin', 'jepang', 'korea', 'arab',
   'jerman', 'prancis', 'belanda', 'spanyol',
 ])
@@ -364,10 +366,10 @@ function matchInlineLabel(line: string): { label: string; content: string } | nu
 // berlabel berikutnya memulai bagian lain), bukan sebagai target.
 const INLINE_STOP_LABELS = new Set([
   ...SUMMARY_HEADINGS,
-  'keahlian', 'skill', 'kemampuan', 'kompetensi', 'tools', 'teknologi',
+  'keahlian', 'skill', 'skills', 'kemampuan', 'kompetensi', 'tools', 'teknologi',
   'bahasa', 'language', 'languages',
   'pendidikan', 'education',
-  'sertifikasi', 'pelatihan', 'kursus', 'sertifikat', 'certification', 'training', 'diklat',
+  'sertifikasi', 'pelatihan', 'kursus', 'sertifikat', 'certification', 'certifications', 'training', 'diklat',
   'pengalaman', 'experience', 'pekerjaan', 'work history', 'riwayat kerja',
   'proyek', 'project', 'magang',
   'email', 'telepon', 'hp', 'phone', 'alamat', 'lokasi', 'nama', 'name',
@@ -412,7 +414,7 @@ function getSection(text: string, targets: string[]): string {
 
 // Kata heading bagian keahlian — satu-satunya daftar yang dipakai
 // penilaian dan pembaca item keahlian lain (contoh personal).
-const SKILL_HEADINGS = ['keahlian', 'skill', 'kemampuan', 'kompetensi', 'tools', 'teknologi']
+const SKILL_HEADINGS = ['keahlian', 'skill', 'skills', 'kemampuan', 'kompetensi', 'tools', 'teknologi']
 
 // Item-item pada bagian keahlian, diekstrak dengan cara yang persis
 // sama dengan yang dihitung pemeriksaan daftar keahlian — dipakai
@@ -667,7 +669,7 @@ interface ExperienceEntryInfo {
 
 function parseExperienceEntry(line: string): ExperienceEntryInfo {
   const hasPeriod =
-    /\b(19|20)\d{2}\b/.test(line) || /\b(sekarang|saat ini|present)\b/i.test(line)
+    /\b(19|20)\d{2}\b/.test(line) || /\b(sekarang|saat ini|present|hingga kini)\b/i.test(line)
   const companyMatch = line.match(
     /\b(?:PT|CV|UD)\.?\s+[A-Za-z][A-Za-z&.]*(\s+[A-Za-z][A-Za-z&.]*)*/,
   )
@@ -722,7 +724,7 @@ function parseExperienceBlocks(section: string): ExperienceBlock[] {
   if (!section) return []
   const lines = section.split('\n')
   const hasPeriodMark = (l: string) =>
-    /\b(19|20)\d{2}\b/.test(l) || /\b(sekarang|saat ini|present)\b/i.test(l)
+    /\b(19|20)\d{2}\b/.test(l) || /\b(sekarang|saat ini|present|hingga kini)\b/i.test(l)
   const anchors: number[] = []
   lines.forEach((l, i) => {
     if (!BULLET_LINE.test(l) && hasPeriodMark(l)) anchors.push(i)
@@ -787,7 +789,14 @@ function parseExperienceBlocks(section: string): ExperienceBlock[] {
     pendingTitle = nextTitle
     pendingTitleIdx = nextTitleIdx
     const years = (lines[a].match(/\b(?:19|20)\d{2}\b/g) ?? []).map((y) => parseInt(y, 10))
-    const isCurrent = /\b(sekarang|saat ini|present|hingga kini)\b/i.test(anchorText)
+    // Penanda peran berjalan: ID + EN. "now"/"current" ditambahkan
+    // (probe mesin 2026-11-29: entri "2022–now" sebelumnya dituduh
+    // berakhir 2022), tetapi hanya dalam konteks periode (setelah
+    // tahun + tanda pisah) agar kata "Current" pada judul jabatan
+    // seperti "Current Account Officer" tidak salah terbaca.
+    const isCurrent =
+      /\b(sekarang|saat ini|present|hingga kini)\b/i.test(anchorText) ||
+      /\b(?:19|20)\d{2}\s*[-–—]\s*(now|current)\b/i.test(anchorText)
     blocks.push({
       complete: info.hasTitle && info.hasCompany && info.hasPeriod && contentCount >= 1,
       hasContent: contentCount >= 1,
@@ -1003,7 +1012,7 @@ export const PERIOD_FAMILY_LABEL_EN: Record<PeriodFamily, string> = {
 function extractPeriodExprs(text: string): PeriodExpr[] {
   const exprs: PeriodExpr[] = []
   const rangeRe =
-    /\b(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)\d{2}|sekarang|present|saat ini)/gi
+    /\b(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)\d{2}|sekarang|present|saat ini|hingga kini|now|current)/gi
   const monthRe =
     /\b(?:jan(?:uari|uary)?|feb(?:ruari|ruary)?|mar(?:et|ch)?|apr(?:il)?|mei|may|jun(?:i|e)?|jul(?:i|y)?|agu(?:stus)?|aug(?:ust)?|sep(?:tember)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|des(?:ember)?|dec(?:ember)?)\s+(?:19|20)\d{2}/gi
   const numRe = /\b(?:0?[1-9]|1[0-2])\/(?:19|20)\d{2}/g
@@ -1779,6 +1788,10 @@ const GENERIC_FILENAME_WORDS = new Set([
   'cv', 'resume', 'curriculum', 'vitae', 'final', 'baru', 'terbaru',
   'revisi', 'fix', 'dokumen', 'document', 'untitled', 'copy', 'salinan',
   'the', 'dan', 'file', 'berkas', 'lamaran',
+  // Kata hasil pindaian/kamera: "scan.pdf" atau "IMG_2024_..." bukan
+  // nama pelamar di posisi mana pun dalam nama file (probe mesin
+  // 2026-11-29: keduanya sebelumnya berpoin penuh 2/2).
+  'scan', 'img', 'dsc', 'foto', 'photo',
 ])
 
 export interface FileNameAssessment {
@@ -1831,17 +1844,35 @@ export function assessFileName(fileName: string, lang: Lang = 'id'): FileNameAss
           : `Nama file "${base}" terlalu generik atau terkesan asal unduh/scan — tidak ada nama pelamar atau posisi di dalamnya. Rekruter menerima puluhan file; nama seperti ini mudah tertukar dan terkesan tidak disiapkan. Ganti menjadi pola "CV_Nama_Posisi.pdf", mis. "CV_Budi_Santoso.pdf" atau "BudiSantoso_DataAnalyst.pdf".`,
     }
   }
+  // Penanda draf juga dikenali bila berimbuhan angka ("revisi2") dan
+  // penanda salinan unduhan "(1)" ikut dihitung (probe mesin
+  // 2026-11-29: keduanya sebelumnya lolos berpoin penuh).
   const filler = tokens.filter((t) =>
-    ['final', 'revisi', 'fix', 'baru', 'terbaru', 'copy', 'salinan'].includes(t),
+    ['final', 'revisi', 'fix', 'baru', 'terbaru', 'copy', 'salinan'].includes(
+      t.replace(/\d+$/, ''),
+    ),
   )
+  const copyMarker = /\(\d+\)/.test(stem)
   const repeatedLetter = tokens.some((t) => /(.)\1{2,}/.test(t))
-  if (filler.length > 0 || repeatedLetter) {
+  if (filler.length > 0 || repeatedLetter || copyMarker) {
+    const reason =
+      filler.length > 0
+        ? lang === 'en'
+          ? `the word "${filler[0]}"`
+          : `kata "${filler[0]}"`
+        : copyMarker
+          ? lang === 'en'
+            ? 'a copy marker like "(1)"'
+            : 'penanda salinan seperti "(1)"'
+          : lang === 'en'
+            ? 'repeated letters in one of the words'
+            : 'huruf berulang pada salah satu kata'
     return {
       score2: 1,
       message:
         lang === 'en'
-          ? `The file name "${base}" already includes your name/role, but it still looks like a draft (${filler.length > 0 ? `the word "${filler[0]}"` : 'repeated letters in one of the words'}). For a file sent to recruiters, remove the draft markers — e.g. just "CV_Name_Role.pdf" without "final/revision/fix".`
-          : `Nama file "${base}" sudah memuat nama/posisimu, tetapi masih menyisakan kesan draf (${filler.length > 0 ? `kata "${filler[0]}"` : 'huruf berulang pada salah satu kata'}). Untuk berkas yang dikirim ke rekruter, buang penanda drafnya — mis. cukup "CV_Nama_Posisi.pdf" tanpa "final/revisi/fix".`,
+          ? `The file name "${base}" already includes your name/role, but it still looks like a draft (${reason}). For a file sent to recruiters, remove the draft markers — e.g. just "CV_Name_Role.pdf" without "final/revision/fix".`
+          : `Nama file "${base}" sudah memuat nama/posisimu, tetapi masih menyisakan kesan draf (${reason}). Untuk berkas yang dikirim ke rekruter, buang penanda drafnya — mis. cukup "CV_Nama_Posisi.pdf" tanpa "final/revisi/fix".`,
     }
   }
   return {
@@ -2195,7 +2226,10 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   const phone = findPhone(text)
   const phoneScore = phone ? 5 : 0
 
-  const linkedinScore = lower.includes('linkedin.com') ? 4 : 0
+  // Wajib ada jalur profil (linkedin.com/…): penyebutan "linkedin.com"
+  // di kalimat narasi tanpa tautan profil tidak lagi berpoin penuh
+  // (probe mesin 2026-11-29).
+  const linkedinScore = /linkedin\.com\//.test(lower) ? 4 : 0
 
   const portfolioUrl = findPortfolio(text)
   const portfolioScore = portfolioUrl ? 2 : 0
@@ -2486,7 +2520,7 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   // blok Pendidikan memakai variabel yang sama.
   const educationSection = getSection(text, ['pendidikan', 'education'])
   const certSection = getSection(text, [
-    'sertifikasi', 'pelatihan', 'kursus', 'sertifikat', 'certification', 'training', 'diklat',
+    'sertifikasi', 'pelatihan', 'kursus', 'sertifikat', 'certification', 'certifications', 'training', 'diklat',
   ])
 
   // Keberadaan SATU PUN bagian terstruktur — penjaga bersama untuk
@@ -2790,7 +2824,12 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   // (2026-11-24) untuk memberi ruang bagi pemeriksaan nama file.
   const lengthScore = Math.round((lengthScore8 * 7) / 8)
   const hasYears = /\b(19|20)\d{2}\b/.test(text)
-  const yearsScore = hasYears ? 3 : 0
+  // Penjaga yang sama dengan panjang & nama file (keputusan pengguna
+  // 2026-11-29, "poin hanya dari bukti"): teks tanpa satu pun bagian
+  // terstruktur tidak memperoleh poin periode hanya karena memuat
+  // angka tahun lepas (probe mesin 2026-11-29: teks "2020 2024" saja
+  // sebelumnya memperoleh 3/3).
+  const yearsScore = totalWords === 0 || !hasAnySection ? 0 : hasYears ? 3 : 0
 
   // Nama file CV (2026-11-24): hanya dinilai bila pengguna mengunggah
   // berkas (options.fileName terisi). Untuk teks tempel, pemeriksaan
@@ -2982,9 +3021,13 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     ),
     makeCheck(
       'periode', ASPECT.format, lang === 'en' ? 'Years / work periods' : 'Tahun / periode kerja', yearsScore, 3,
-      hasYears
-        ? lang === 'en' ? 'Years/periods are included in your history.' : 'Tahun/periode tercantum pada riwayatmu.'
-        : lang === 'en' ? 'No years/periods are included. Write your work and education periods, for example 2021–2024.' : 'Tidak ada tahun/periode yang tercantum. Tulis periode kerja dan pendidikan, misalnya 2021–2024.',
+      totalWords > 0 && !hasAnySection
+        ? lang === 'en'
+          ? 'Years appear in the text, but your CV has no structured sections yet, so those years are not yet readable as work/education periods. Organise your CV into sections (Summary, Experience, Education, Skills) and put the periods on each entry.'
+          : 'Ada angka tahun di teks, tetapi CV-mu belum memiliki satu pun bagian terstruktur, jadi tahun itu belum terbaca sebagai periode kerja/pendidikan. Susun CV-mu ke dalam bagian (Ringkasan, Pengalaman, Pendidikan, Keahlian) dan tuliskan periode pada tiap entri.'
+        : hasYears
+          ? lang === 'en' ? 'Years/periods are included in your history.' : 'Tahun/periode tercantum pada riwayatmu.'
+          : lang === 'en' ? 'No years/periods are included. Write your work and education periods, for example 2021–2024.' : 'Tidak ada tahun/periode yang tercantum. Tulis periode kerja dan pendidikan, misalnya 2021–2024.',
     ),
     // Pemeriksaan nama file hanya ada bila berkas benar-benar
     // diunggah; teks tempel tidak memuatnya sama sekali (tidak
@@ -3121,7 +3164,18 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     // relevansi bernilai 0, jadi keduanya tidak lagi bertentangan.
     const warningWords =
       scoredRoles.find((s) => s.role === warningRole)?.words ?? getRoleWords(warningRole)
-    if (warningWords.length > 0 && !warningWords.some((w) => includesWholeWord(lower, w))) {
+    if (warningWords.length === 0) {
+      // Posisi tanpa satu pun kata bermakna (mis. "IT", "X", atau hanya
+      // emoji): pemeriksaan relevansi memang tidak dibuat untuknya,
+      // tetapi itu tidak boleh diam — pengguna harus tahu relevansi
+      // posisi ini tidak ikut dinilai (probe mesin 2026-11-29). Label
+      // posisi tetap tampil apa adanya; yang ditambah hanya kejujuran
+      // cakupannya, bukan tebakan kata peran baru.
+      roleWarning =
+        lang === 'en'
+          ? `The target role "${warningRole}" has no assessable words in it, so how well your CV matches this role was not scored. Enter a fuller role name (for example the full job title) if you want its relevance checked.`
+          : `Posisi target "${warningRole}" tidak memuat kata yang bisa dinilai, jadi kecocokan CV-mu dengan posisi ini tidak ikut dinilai. Tulis nama posisi yang lebih lengkap (misalnya nama jabatan utuhnya) bila relevansinya ingin diperiksa.`
+    } else if (!warningWords.some((w) => includesWholeWord(lower, w))) {
       roleWarning =
         lang === 'en'
           ? `The target role "${warningRole}" is not mentioned in your CV. Mention this role or field in your summary or experience so your CV looks relevant.`

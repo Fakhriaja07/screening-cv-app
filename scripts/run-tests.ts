@@ -3,6 +3,7 @@
 import {
   MAX_TARGET_ROLES,
   analyzeCv,
+  assessFileName,
   countWords,
   detectPhone,
   findFirstPersonIOccurrences,
@@ -63,6 +64,7 @@ import {
   type RedeemFetchFn,
 } from '../src/lib/payment'
 import { TOKEN_CODE_HASHES } from '../src/lib/tokenCodes'
+import JSZip from 'jszip'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -79,7 +81,7 @@ import {
   skillDisplayName,
 } from '../src/lib/examples'
 import { ROLE_OPTIONS, filterRoleOptions, roleOptionLabel } from '../src/lib/roleOptions'
-import { extractTextFromFile } from '../src/lib/readFile'
+import { extractTextFromFile, readDocxExtras } from '../src/lib/readFile'
 import {
   buildReportText,
   formatReportDate,
@@ -1606,7 +1608,13 @@ check(
     (redeemCapture.body ?? '').includes('"lang":"id"'),
   `hasil ${JSON.stringify(cliOk)}, body ${redeemCapture.body}`,
 )
-const cliUsed = await redeemTokenCode(batchCode1, {
+// Kode untuk skenario-skenario pemetaan jawaban server di bawah ini
+// sengaja BUKAN batchCode1: kode itu baru saja berhasil ditukar pada
+// clientStore yang sama, jadi penanda lokal "sudah ditukar di
+// perangkat ini" (sapuan bug 2026-11-29) akan menjawabnya secara
+// lokal sebelum fetch tiruan dipanggil — perilaku baru itu diuji
+// tersendiri di blok sapuan bug.
+const cliUsed = await redeemTokenCode('CVAI-USED01', {
   storage: clientStore,
   fetchFn: mockRedeemFetch(409, { ok: false, code: 'used', error: 'PESAN-SERVER-USED' }),
 })
@@ -1637,11 +1645,11 @@ check(
     getCredits(clientStore) === 1,
   `invalid ${JSON.stringify(cliInvalid)}, rate ${JSON.stringify(cliRate)}`,
 )
-const cliUnavailable = await redeemTokenCode(batchCode1, {
+const cliUnavailable = await redeemTokenCode('CVAI-DOWN01', {
   storage: clientStore,
   fetchFn: mockRedeemFetch(503, { ok: false, code: 'unavailable' }),
 })
-const cliNetworkDown = await redeemTokenCode(batchCode1, {
+const cliNetworkDown = await redeemTokenCode('CVAI-DOWN01', {
   storage: clientStore,
   fetchFn: async () => {
     throw new Error('jaringan putus')
@@ -1660,8 +1668,11 @@ check(
 // not_configured = endpoint hidup tetapi store belum terhubung. Kode
 // yang dipakai di sini SAH menurut daftar lama — di alur lokal lama ia
 // akan berhasil; di alur baru ia TIDAK boleh menambah saldo, karena
-// daftar hash memang sudah tidak ada di klien sama sekali.
-const cliNotConfigured = await redeemTokenCode(batchCode1, {
+// daftar hash memang sudah tidak ada di klien sama sekali. (Kode
+// batch #2, bukan #1: #1 sudah tertandai lokal sebagai tertukar pada
+// clientStore yang sama — lihat catatan di atas.)
+const batchCode2 = (batchText.match(/CVAI-[A-Z2-9]{6}/g) ?? [])[1] ?? ''
+const cliNotConfigured = await redeemTokenCode(batchCode2, {
   storage: clientStore,
   fetchFn: mockRedeemFetch(503, { ok: false, code: 'not_configured', error: 'PESAN-BELUM-AKTIF' }),
 })
@@ -2192,7 +2203,7 @@ check(
 check(
   'Laporan: tombol unduh hanya muncul setelah Analisis AI selesai',
   appTsxText.includes('Tombol unduh laporan akan muncul setelah Analisis AI selesai.') &&
-    /aiResult \? \([\s\S]{0,400}Unduh Laporan \(PDF\)/.test(appTsxText),
+    /aiResult \? \([\s\S]{0,700}Unduh Laporan \(PDF\)/.test(appTsxText),
   'blok .ai-report-actions dirender kondisional pada aiResult; sebelum itu tampil petunjuk pengganti',
 )
 // Regresi 2026-11-26: pengguna melaporkan klik "Unduh Laporan (PDF)"
@@ -4696,8 +4707,8 @@ check(
       statusAdmin.length === skillsAdmin.skills.length &&
       statusDa.length === skillsDa.skills.length &&
       statusAdmin.some((s) => s.present) &&
-      appTsxText.includes('effectiveRoles.length ? effectiveRoles : [\'\']'),
-    `label: "${skillsAdmin.label}" (${statusAdmin.filter((s) => s.present).length}/${statusAdmin.length}) vs "${skillsDa.label}" (${statusDa.filter((s) => s.present).length}/${statusDa.length}); kartu dirender per posisi efektif`,
+      appTsxText.includes('analyzedRoles.length ? analyzedRoles : [\'\']'),
+    `label: "${skillsAdmin.label}" (${statusAdmin.filter((s) => s.present).length}/${statusAdmin.length}) vs "${skillsDa.label}" (${statusDa.filter((s) => s.present).length}/${statusDa.length}); kartu dirender per posisi snapshot analisis`,
   )
 
   // (d) Konteks AI banyak peran + parser server dua bentuk.
@@ -5346,6 +5357,377 @@ Saya belum memiliki sertifikat apa pun saat ini.`,
     'artikel tanpa janji fitur terhapus; sitemap 5 URL; daftar localStorage privasi memuat preferensi bahasa; hreflang dua arah',
   )
 }
+
+// ---------- Sapuan bug menyeluruh 2026-11-29 (perintah pengguna:
+// "fix segala bug secara keseluruhan") ----------
+// Regresi untuk temuan-temuan sapuan: kontrol yang berbohong dan
+// kegagalan diam di App.tsx, ai.ts, payment.ts, readFile.ts,
+// report.ts, dan kedua endpoint. Patokan skor tidak berubah oleh
+// satu pun perbaikan ini.
+
+// (S1) Fallback inti AI: galat 4xx dari streaming TIDAK dicoba ulang
+// lewat non-streaming; galat 5xx tetap dicoba ulang sekali.
+let sweepPlainCalls400 = 0
+let sweepCaught400: unknown = null
+try {
+  await runAiAnalysis(
+    orchInput,
+    {},
+    orchTransport({
+      coreStreaming: async () => {
+        throw Object.assign(new Error('Teks CV terlalu panjang (maksimal 12.000 karakter).'), { status: 400 })
+      },
+      corePlain: async () => {
+        sweepPlainCalls400 += 1
+        return ORCH_CORE
+      },
+    }),
+  )
+} catch (e) {
+  sweepCaught400 = e
+}
+let sweepPlainCalls500 = 0
+const sweepOkAfter500 = await runAiAnalysis(
+  orchInput,
+  {},
+  orchTransport({
+    coreStreaming: async () => {
+      throw Object.assign(new Error('upstream sibuk'), { status: 503 })
+    },
+    corePlain: async () => {
+      sweepPlainCalls500 += 1
+      return ORCH_CORE
+    },
+  }),
+)
+check(
+  'Sapuan bug: fallback inti AI tidak mengulang galat 4xx (langsung gagal), 5xx tetap dicoba ulang',
+  sweepCaught400 instanceof Error &&
+    (sweepCaught400 as { status?: number }).status === 400 &&
+    sweepPlainCalls400 === 0 &&
+    sweepPlainCalls500 === 1 &&
+    sweepOkAfter500.ringkasan === ORCH_CORE.ringkasan,
+  `plain dipanggil ${sweepPlainCalls400}× untuk 400 (harus 0), ${sweepPlainCalls500}× untuk 503 (harus 1)`,
+)
+
+// (S2) Penanda lokal kode yang sudah ditukar di perangkat ini:
+// percobaan kedua dijawab lokal 'already_redeemed' TANPA memanggil
+// server lagi dan tanpa mengubah saldo.
+const sweepLocalStore = new MockStorage()
+let sweepRedeemFetchCalls = 0
+const sweepCountingFetch: RedeemFetchFn = async () => {
+  sweepRedeemFetchCalls += 1
+  return { status: 200, json: async () => ({ ok: true }) }
+}
+const sweepFirstRedeem = await redeemTokenCode('CVAI-LOKAL1', {
+  storage: sweepLocalStore,
+  fetchFn: sweepCountingFetch,
+})
+const sweepSecondRedeem = await redeemTokenCode('CVAI-LOKAL1', {
+  storage: sweepLocalStore,
+  fetchFn: sweepCountingFetch,
+})
+check(
+  'Sapuan bug: kode yang baru ditukar di perangkat ini dijawab lokal (already_redeemed), server tidak dipanggil dua kali',
+  sweepFirstRedeem.ok === true &&
+    sweepSecondRedeem.ok === false &&
+    sweepSecondRedeem.code === 'already_redeemed' &&
+    sweepRedeemFetchCalls === 1 &&
+    getCredits(sweepLocalStore) === 1,
+  `fetch ${sweepRedeemFetchCalls}×, hasil kedua ${JSON.stringify(sweepSecondRedeem)}`,
+)
+
+// (S3) Tanpa penyimpanan lokal: pesannya jujur soal penyimpanan,
+// BUKAN "kode tidak dikenal", dan server tidak dihubungi.
+const sweepNoStorage = await redeemTokenCode('CVAI-LOKAL1', {
+  storage: null,
+  fetchFn: sweepCountingFetch,
+})
+check(
+  'Sapuan bug: redeem tanpa penyimpanan lokal → unavailable dengan pesan penyimpanan (bukan invalid)',
+  sweepNoStorage.ok === false &&
+    sweepNoStorage.code === 'unavailable' &&
+    sweepNoStorage.message.includes('penyimpanan lokal') &&
+    sweepRedeemFetchCalls === 1,
+  `hasil ${JSON.stringify(sweepNoStorage)}`,
+)
+
+// (S4) Kegagalan MENYIMPAN saldo dilaporkan: consumeCredit false dan
+// redeem (server 200) gagal jujur menyebut kode sudah tercatat
+// terpakai — bukan sukses semu.
+const sweepThrowingStorage: StorageLike = {
+  getItem: (k) => (k === AI_CREDITS_STORAGE_KEY ? '3' : null),
+  setItem: () => {
+    throw new Error('QuotaExceededError')
+  },
+  removeItem: () => {},
+}
+const sweepConsumeFailed = consumeCredit(sweepThrowingStorage)
+const sweepRedeemSaveFailed = await redeemTokenCode('CVAI-SIMPAN', {
+  storage: sweepThrowingStorage,
+  fetchFn: mockRedeemFetch(200, { ok: true }),
+})
+check(
+  'Sapuan bug: saldo yang gagal disimpan tidak dilaporkan sukses (consumeCredit & redeem jujur)',
+  sweepConsumeFailed === false &&
+    sweepRedeemSaveFailed.ok === false &&
+    sweepRedeemSaveFailed.code === 'unavailable' &&
+    sweepRedeemSaveFailed.message.includes('tercatat terpakai'),
+  `consume ${sweepConsumeFailed}, redeem ${JSON.stringify(sweepRedeemSaveFailed)}`,
+)
+
+// (S5) Rate-limit redeem: EXPIRE pertama yang gagal tidak lagi
+// mengunci IP selamanya — percobaan berikutnya memasang TTL yang
+// hilang (TTL -1) dan kunci berjendela pulih.
+const sweepRlValues = new Map<string, string>()
+const sweepRlTtls = new Map<string, number>()
+let sweepExpireCalls = 0
+const sweepFlakyExpireFetch = async (_url: unknown, init: { body?: unknown }) => {
+  const cmd = JSON.parse(String(init?.body ?? '[]')) as (string | number)[]
+  const respond = (result: unknown) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ result }),
+  })
+  if (cmd[0] === 'INCR') {
+    const next = Number(sweepRlValues.get(String(cmd[1])) ?? 0) + 1
+    sweepRlValues.set(String(cmd[1]), String(next))
+    return respond(next)
+  }
+  if (cmd[0] === 'TTL') return respond(sweepRlTtls.get(String(cmd[1])) ?? -1)
+  if (cmd[0] === 'EXPIRE') {
+    sweepExpireCalls += 1
+    if (sweepExpireCalls === 1) throw new Error('perintah EXPIRE hilang di jaringan')
+    sweepRlTtls.set(String(cmd[1]), Number(cmd[2]))
+    return respond(1)
+  }
+  return respond(1)
+}
+const sweepRlStore = new UpstashRedeemStore(
+  'https://contoh.upstash.io',
+  'tok',
+  sweepFlakyExpireFetch as typeof fetch,
+)
+let sweepFirstAttemptThrew = false
+try {
+  await sweepRlStore.registerAttempt('203.0.113.7')
+} catch {
+  sweepFirstAttemptThrew = true
+}
+const sweepSecondLimited = await sweepRlStore.registerAttempt('203.0.113.7')
+check(
+  'Sapuan bug: TTL rate-limit redeem yang hilang terpasang ulang pada percobaan berikutnya (tidak terkunci permanen)',
+  sweepFirstAttemptThrew === true &&
+    sweepSecondLimited === false &&
+    [...sweepRlTtls.values()].some((v) => v > 0),
+  `percobaan pertama melempar: ${sweepFirstAttemptThrew}; TTL terpasang: ${JSON.stringify([...sweepRlTtls.values()])}`,
+)
+
+// (S6) DOCX: teks header (tempat kontak sering tinggal) ikut terbaca;
+// ZIP yang bukan dokumen Word ditolak dengan pesan yang jujur.
+const sweepDocxZip = new JSZip()
+sweepDocxZip.file(
+  '[Content_Types].xml',
+  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>',
+)
+sweepDocxZip.file(
+  'word/document.xml',
+  '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Pengalaman kerja sebagai staf administrasi selama lima tahun, mengelola dokumen dan jadwal kantor.</w:t></w:r></w:p></w:body></w:document>',
+)
+sweepDocxZip.file(
+  'word/header1.xml',
+  '<?xml version="1.0"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Budi Santoso | budi.santoso@example.com | 0812-3456-7890</w:t></w:r></w:p></w:hdr>',
+)
+const sweepDocxBuf = await sweepDocxZip.generateAsync({ type: 'arraybuffer' })
+// Ekstraksi header diuji lewat readDocxExtras langsung: build Node
+// mammoth menolak masukan arrayBuffer (hanya build browser yang
+// menerimanya), jadi jalur DOCX penuh tidak bisa dijalankan di Node
+// — komposisi header+isi+footer di extractDocx dijaga secara
+// struktural oleh urutan pemanggilan di readFile.ts.
+const sweepDocxExtras = await readDocxExtras(sweepDocxBuf, 'id')
+const sweepXlsxZip = new JSZip()
+sweepXlsxZip.file('xl/workbook.xml', '<?xml version="1.0"?><workbook/>')
+const sweepXlsxBuf = await sweepXlsxZip.generateAsync({ type: 'arraybuffer' })
+let sweepXlsxError = ''
+try {
+  await extractTextFromFile(new File([sweepXlsxBuf], 'cv.docx'))
+} catch (e) {
+  sweepXlsxError = e instanceof Error ? e.message : ''
+}
+check(
+  'Sapuan bug: DOCX membaca header/footer (kontak tidak hilang diam-diam); ZIP bukan Word ditolak apa adanya',
+  sweepDocxExtras.headers.join('\n').includes('budi.santoso@example.com') &&
+    sweepXlsxError.includes('bukan dokumen Word'),
+  `header terbaca: "${sweepDocxExtras.headers[0]?.slice(0, 60)}…"; galat xlsx: "${sweepXlsxError.slice(0, 60)}…"`,
+)
+
+// (S7) Laporan: objek AI yang semua bidangnya kosong tidak lagi
+// menghasilkan kepala "ANALISIS AI:" yang menggantung.
+const sweepEmptyAi: AiAnalysis = {
+  ringkasan: '',
+  saranPenulisanUlang: [],
+  kekurangan: [],
+  saranRingkasan: '',
+  perbaikanLengkap: [],
+  penilaianPosisi: '',
+}
+const sweepReportEmptyAi = buildReportText(analyzeCv(MEDIUM_CV), { ai: sweepEmptyAi })
+const sweepReportWithAi = buildReportText(analyzeCv(MEDIUM_CV), {
+  ai: { ...sweepEmptyAi, ringkasan: 'Ringkasan AI contoh.' },
+})
+check(
+  'Sapuan bug: laporan tidak mencetak kepala ANALISIS AI kosong',
+  !sweepReportEmptyAi.includes('ANALISIS AI:') && sweepReportWithAi.includes('ANALISIS AI:'),
+  'kepala hanya tercetak bila ada isi AI',
+)
+
+// (S8) Struktural: perbaikan interaksi App.tsx terpasang.
+const sweepHandleAnalyzeSrc = appTsxText.slice(
+  appTsxText.indexOf('function handleAnalyze'),
+  appTsxText.indexOf('function handleClearHistory'),
+)
+const sweepHandleResetSrc = appTsxText.slice(
+  appTsxText.indexOf('function handleReset'),
+  appTsxText.indexOf('async function handleRedeemCode'),
+)
+const sweepHandleRedeemSrc = appTsxText.slice(
+  appTsxText.indexOf('async function handleRedeemCode'),
+  appTsxText.indexOf('async function handleAiAnalyze'),
+)
+check(
+  'Sapuan bug: App — hasil AI direset saat analisis baru, riwayat anti-duplikat, skill dari snapshot, analisis terkunci saat baca berkas, redeem punya catch + Enter, ganti bahasa menganalisis ulang',
+  sweepHandleAnalyzeSrc.includes('setAiResult(null)') &&
+    sweepHandleAnalyzeSrc.includes('aiRunRef.current += 1') &&
+    sweepHandleAnalyzeSrc.includes('isSameAsTop') &&
+    sweepHandleResetSrc.includes('fileReadSeq.current += 1') &&
+    sweepHandleRedeemSrc.includes('} catch {') &&
+    appTsxText.includes('checkSkills(analyzedText, roleSkills.skills)') &&
+    appTsxText.includes('disabled={loadingFile}') &&
+    appTsxText.includes('segments.forEach') &&
+    appTsxText.includes("e.key === 'Enter' && !redeemLocked") &&
+    appTsxText.includes('fileName: analyzedFileName') &&
+    appTsxText.includes('const aiSourceLength') &&
+    appTsxText.includes('AI_MAX_CV_CHARS') &&
+    appTsxText.includes('disabled={downloadBusy}'),
+  'seluruh perbaikan struktural sapuan terpasang di App.tsx',
+)
+
+// (S9) Struktural: timeout non-streaming mencakup baca body; galat
+// paling awal kedua endpoint dwibahasa.
+const sweepReqAiSrc = aiTsText.slice(
+  aiTsText.indexOf('export async function requestAiAnalysis'),
+  aiTsText.indexOf('export interface AiStreamHandlers'),
+)
+const sweepAnalyzeApiText = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), '../api/analyze-ai.ts'),
+  'utf8',
+)
+const sweepRedeemApiText = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), '../api/redeem-token.ts'),
+  'utf8',
+)
+check(
+  'Sapuan bug: timeout AI mencakup pembacaan body; galat awal endpoint dwibahasa; komentar tokenCodes aman',
+  sweepReqAiSrc.indexOf('response.json()') !== -1 &&
+    sweepReqAiSrc.indexOf('response.json()') < sweepReqAiSrc.indexOf('clearTimeout(timer)') &&
+    sweepAnalyzeApiText.includes('Method not allowed. Use POST.') &&
+    sweepRedeemApiText.includes('Method not allowed. Use POST.') &&
+    sweepRedeemApiText.includes("ttl === -1") &&
+    readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../src/lib/tokenCodes.ts'),
+      'utf8',
+    ).includes('HANYA boleh diimpor oleh endpoint server'),
+  'body dibaca sebelum clearTimeout; pesan 405 dwibahasa di kedua endpoint; TTL -1 diperbaiki; tokenCodes bertanda server-saja',
+)
+
+// (S10) Probe mesin 2026-11-29: heading jamak Inggris. "Skills" &
+// "Certifications" (bentuk paling umum di CV Inggris) sebelumnya tidak
+// dikenali sebagai heading — bagian keahlian hilang (0/8) dan total
+// turun 8 poin dari CV yang identik berheading "Skill".
+const sweepEnSkillsCv = `Sarah Wijaya
+sarah.wijaya@gmail.com | 0812-3456-7890 | linkedin.com/in/sarahwijaya | github.com/sarahwijaya
+
+Summary
+Data analyst with experience in business reporting and dashboarding for retail operations over the last few years.
+
+Experience
+Data Analyst — PT Maju Bersama (2022–Present)
+- Analysed sales data and built monthly dashboards for management, increasing reporting speed significantly.
+
+Education
+Bachelor of Statistics — Universitas Indonesia (2014–2018), GPA 3.75
+
+Skills
+Excel, SQL, Python, Tableau, Power BI, Statistics, Data Visualization, Data Analysis
+
+Certifications
+Google Data Analytics Certificate, 2023`
+const sweepEnSkills = analyzeCv(sweepEnSkillsCv, { lang: 'en' })
+check(
+  'Probe mesin: heading "Skills"/"Certifications" dikenali (keahlian & sertifikasi tidak hilang)',
+  getSkillItems(sweepEnSkillsCv).length >= 8 &&
+    (checkOf(sweepEnSkills, 'keahlian')?.score ?? 0) >= 8 &&
+    (checkOf(sweepEnSkills, 'sertifikasi')?.score ?? 0) >= 1,
+  `item skill: ${getSkillItems(sweepEnSkillsCv).length}, keahlian: ${checkOf(sweepEnSkills, 'keahlian')?.score}, sertifikasi: ${checkOf(sweepEnSkills, 'sertifikasi')?.score}`,
+)
+
+// (S11) Probe mesin: poin periode digerbang hasAnySection — teks angka
+// & tahun lepas tanpa bagian terstruktur tidak lagi memperoleh 3/3.
+const sweepNumbersOnly = analyzeCv('12345 67890 2020 2024 100 200 300')
+check(
+  'Probe mesin: teks hanya angka/tahun tanpa bagian = periode 0 dan total 0',
+  sweepNumbersOnly.total === 0 &&
+    (checkOf(sweepNumbersOnly, 'periode')?.score ?? -1) === 0,
+  `total: ${sweepNumbersOnly.total}, periode: ${checkOf(sweepNumbersOnly, 'periode')?.score}`,
+)
+
+// (S12) Probe mesin: nama file pindaian/kamera & penanda draf/salinan.
+check(
+  'Probe mesin: scan.pdf & IMG_2024_scan_final2.pdf = 0; revisi2 & "(1)" = 1; nama wajar tetap 2',
+  assessFileName('scan.pdf').score2 === 0 &&
+    assessFileName('IMG_2024_scan_final2.pdf').score2 === 0 &&
+    assessFileName('CV_Budi_revisi2.pdf').score2 === 1 &&
+    assessFileName('CV Budi (1).pdf').score2 === 1 &&
+    assessFileName('CV_Budi_Santoso.pdf').score2 === 2,
+  `scan: ${assessFileName('scan.pdf').score2}, img: ${assessFileName('IMG_2024_scan_final2.pdf').score2}, revisi2: ${assessFileName('CV_Budi_revisi2.pdf').score2}, (1): ${assessFileName('CV Budi (1).pdf').score2}`,
+)
+
+// (S13) Probe mesin: LinkedIn wajib jalur profil — penyebutan
+// "linkedin.com" di kalimat narasi tidak lagi berpoin penuh.
+const sweepLinkedinNarrative = analyzeCv(
+  SAMPLE_CV.replace('linkedin.com/in/mfakhri', 'linkedin.com'),
+)
+const sweepLinkedinBare = analyzeCv(
+  SAMPLE_CV.replace('| linkedin.com/in/mfakhri', ''),
+)
+check(
+  'Probe mesin: "linkedin.com" tanpa jalur profil = 0 (bukan 4/4)',
+  (checkOf(sweepLinkedinNarrative, 'linkedin')?.score ?? -1) === 0 &&
+    (checkOf(sweepLinkedinBare, 'linkedin')?.score ?? -1) === 0 &&
+    (strongCheck('linkedin')?.score ?? -1) === 4,
+  `narasi: ${checkOf(sweepLinkedinNarrative, 'linkedin')?.score}, kuat: ${strongCheck('linkedin')?.score}`,
+)
+
+// (S14) Probe mesin: penanda peran berjalan EN "now" dalam konteks
+// periode dikenali; "hingga kini" konsisten di format periode.
+const sweepNowCv = SAMPLE_CV.replace('2022 - Sekarang', '2022 - now')
+const sweepNow = analyzeCv(sweepNowCv)
+check(
+  'Probe mesin: entri "(2022 - now)" terbaca peran berjalan (linimasa penuh)',
+  (checkOf(sweepNow, 'linimasa')?.score ?? -1) === 3,
+  `linimasa: ${checkOf(sweepNow, 'linimasa')?.score} — ${checkOf(sweepNow, 'linimasa')?.message}`,
+)
+
+// (S15) Probe mesin: posisi tanpa kata bermakna ("IT") kini memicu
+// peringatan jujur bahwa relevansinya tidak dinilai (bukan diam).
+const sweepItRole = analyzeCv(SAMPLE_CV, { targetRole: 'IT' })
+check(
+  'Probe mesin: posisi "IT" → roleWarning jujur (relevansi tidak dinilai), bukan diam',
+  typeof sweepItRole.roleWarning === 'string' &&
+    sweepItRole.roleWarning.includes('tidak ikut dinilai') &&
+    analyzeCv(SAMPLE_CV, { targetRole: 'Data Analyst' }).roleWarning === null,
+  `roleWarning IT: ${JSON.stringify(sweepItRole.roleWarning)}`,
+)
 
 if (failures > 0) {
   console.error(`\n${failures} uji GAGAL`)

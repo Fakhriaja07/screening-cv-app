@@ -77,7 +77,19 @@ export function buildReportText(result: AnalysisResult, opts: ReportOptions = {}
   if (result.roleWarning) lines.push('', `${en ? 'POSITION NOTE' : 'CATATAN POSISI'}: ${result.roleWarning}`)
 
   const ai = opts.ai
-  if (ai) {
+  // Kepala bagian AI hanya dicetak bila benar-benar ada isinya
+  // (sapuan bug 2026-11-29): objek AI yang semua bidangnya kosong
+  // sebelumnya menghasilkan kepala "ANALISIS AI:" yang menggantung
+  // tanpa isi apa pun di bawahnya.
+  const aiHasContent =
+    !!ai &&
+    (!!ai.ringkasan ||
+      !!ai.penilaianPosisi ||
+      ai.saranPenulisanUlang.length > 0 ||
+      ai.kekurangan.length > 0 ||
+      !!ai.saranRingkasan ||
+      (ai.perbaikanLengkap?.length ?? 0) > 0)
+  if (ai && aiHasContent) {
     lines.push('', en ? 'AI ANALYSIS:' : 'ANALISIS AI:')
     if (ai.ringkasan) lines.push('', `${en ? 'Summary' : 'Ringkasan'}: ${ai.ringkasan}`)
     if (ai.penilaianPosisi) lines.push('', `${en ? 'Position Assessment' : 'Penilaian Posisi'}: ${ai.penilaianPosisi}`)

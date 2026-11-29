@@ -107,15 +107,22 @@ export function getCredits(
   }
 }
 
+// Simpan saldo. Mengembalikan true HANYA bila nilai benar-benar
+// tertulis (sapuan bug 2026-11-29: sebelumnya kegagalan setItem
+// ditelan diam-diam, sehingga pemanggil mengumumkan saldo yang tidak
+// tersimpan — pada jalur redeem itu berarti kode sekali pakai hangus
+// di server tetapi tokennya lenyap saat halaman dimuat ulang).
 function saveCredits(
   credits: number,
   storage: StorageLike | null = defaultStorage(),
-): void {
-  if (!storage) return
+): boolean {
+  if (!storage) return false
   try {
     storage.setItem(AI_CREDITS_STORAGE_KEY, JSON.stringify(Math.max(0, Math.floor(credits))))
+    return true
   } catch {
-    // Kuota penuh / penyimpanan tidak tersedia: abaikan, jangan crash.
+    // Kuota penuh / penyimpanan diblokir: laporkan gagal, jangan crash.
+    return false
   }
 }
 
@@ -126,20 +133,30 @@ export function addCredit(
   storage: StorageLike | null = defaultStorage(),
   count = 1,
 ): number {
-  const next = getCredits(storage) + Math.max(0, Math.floor(count))
-  saveCredits(next, storage)
-  return next
+  return addCreditChecked(storage, count).balance
 }
 
-// Pakai 1 token. true bila saldo cukup dan token berhasil dikurangi;
-// false bila saldo 0 (saldo tidak berubah).
+// Seperti addCredit, tetapi juga melaporkan apakah saldo benar-benar
+// tersimpan — jalur redeem wajib memeriksanya karena kode sudah
+// tercatat terpakai di server sebelum saldo ditambah di sini.
+export function addCreditChecked(
+  storage: StorageLike | null = defaultStorage(),
+  count = 1,
+): { balance: number; saved: boolean } {
+  const next = getCredits(storage) + Math.max(0, Math.floor(count))
+  const saved = saveCredits(next, storage)
+  return { balance: next, saved }
+}
+
+// Pakai 1 token. true bila saldo cukup dan token berhasil dikurangi
+// DAN tersimpan; false bila saldo 0 atau penulisan gagal (keadaan
+// tidak berubah dari sudut pandang penyimpanan).
 export function consumeCredit(
   storage: StorageLike | null = defaultStorage(),
 ): boolean {
   const current = getCredits(storage)
   if (current <= 0) return false
-  saveCredits(current - 1, storage)
-  return true
+  return saveCredits(current - 1, storage)
 }
 
 // ---------- Kode unik nominal ----------
@@ -233,6 +250,7 @@ export type RedeemFailureCode =
   | 'rate_limited'
   | 'unavailable'
   | 'not_configured'
+  | 'already_redeemed'
 
 export type RedeemTokenResult =
   | { ok: true; balance: number }
@@ -262,6 +280,10 @@ const REDEEM_MESSAGES: Record<RedeemFailureCode, Record<Lang, string>> = {
     id: 'Penukaran kode token belum aktif di server. Coba lagi nanti.',
     en: 'Token redemption is not active on the server yet. Please try again later.',
   },
+  already_redeemed: {
+    id: 'Kode ini sudah berhasil kamu tukarkan di perangkat ini (mungkin di tab lain) — saldomu sudah bertambah saat itu, jadi tidak perlu ditukar lagi.',
+    en: 'You have already redeemed this code on this device (possibly in another tab) — your balance was topped up then, so there is no need to redeem it again.',
+  },
 }
 
 // Bentuk minimal respons HTTP yang dibutuhkan penukaran — fetch asli
@@ -288,6 +310,44 @@ export interface RedeemTokenOptions {
   fetchFn?: RedeemFetchFn
 }
 
+// Penanda lokal kode yang SUDAH berhasil ditukar di perangkat ini
+// (sapuan bug 2026-11-29): Web Locks hanya menserialkan penukaran
+// antar-tab, tidak mencegahnya — tab kedua yang menukar kode yang
+// sama sesudah tab pertama berhasil akan menerima pesan server
+// "sudah pernah dipakai" yang menakutkan, padahal yang memakai
+// adalah pengguna sendiri barusan. Dengan penanda ini percobaan
+// ulang di perangkat yang sama dijawab lokal secara jujur, tanpa
+// memanggil server dan tanpa dihitung sebagai kegagalan. Penanda
+// hanya berisi kode yang memang sudah tidak bernilai (sudah terpakai
+// di server), maksimal 20 kode terakhir.
+export const AI_REDEEMED_CODES_STORAGE_KEY = 'screening-cv:redeemed-local:v1'
+const MAX_REMEMBERED_CODES = 20
+
+function loadRedeemedCodes(storage: StorageLike): string[] {
+  try {
+    const raw = storage.getItem(AI_REDEEMED_CODES_STORAGE_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((c): c is string => typeof c === 'string')
+  } catch {
+    return []
+  }
+}
+
+function rememberRedeemedCode(storage: StorageLike, code: string): void {
+  try {
+    const codes = [code, ...loadRedeemedCodes(storage).filter((c) => c !== code)]
+    storage.setItem(
+      AI_REDEEMED_CODES_STORAGE_KEY,
+      JSON.stringify(codes.slice(0, MAX_REMEMBERED_CODES)),
+    )
+  } catch {
+    // Penanda gagal disimpan: tidak fatal — percobaan ulang akan
+    // dijawab server seperti sebelumnya.
+  }
+}
+
 // Tukarkan kode token lewat server. Sukses menambah tepat 1 token dan
 // mengembalikan saldo baru; semua kegagalan tidak mengubah saldo.
 export async function redeemTokenCode(
@@ -307,7 +367,22 @@ export async function redeemTokenCode(
   })
 
   const normalized = normalizeTokenCode(input)
-  if (!normalized || !storage) return fail('invalid')
+  if (!normalized) return fail('invalid')
+  if (!storage) {
+    // Tanpa penyimpanan lokal saldo tidak bisa disimpan sama sekali —
+    // ini BUKAN "kode tidak dikenal" (sapuan bug 2026-11-29: pesan
+    // lama menyuruh pengguna memeriksa ketikan yang sudah benar).
+    // Server tidak dihubungi, jadi kode tidak hangus.
+    return fail(
+      'unavailable',
+      lang === 'en'
+        ? 'Your browser is blocking local storage, so a token balance cannot be kept on this device. Your code has NOT been used — allow site storage, then try again.'
+        : 'Perambanmu memblokir penyimpanan lokal, jadi saldo token tidak bisa disimpan di perangkat ini. Kodemu BELUM terpakai — izinkan penyimpanan situs, lalu coba lagi.',
+    )
+  }
+  if (loadRedeemedCodes(storage).includes(normalized)) {
+    return fail('already_redeemed')
+  }
 
   let res: RedeemHttpResponse
   try {
@@ -331,7 +406,21 @@ export async function redeemTokenCode(
   const obj =
     body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
   if (res.status === 200 && obj.ok === true) {
-    return { ok: true, balance: addCredit(storage) }
+    // Kode SUDAH tercatat terpakai di server pada titik ini. Bila
+    // saldo gagal ditulis ke penyimpanan lokal, jangan berpura-pura
+    // sukses (sapuan bug 2026-11-29): pengguna harus tahu saldonya
+    // tidak bertambah dan diminta menghubungi admin dengan kode ini.
+    const { balance, saved } = addCreditChecked(storage)
+    if (!saved) {
+      return fail(
+        'unavailable',
+        lang === 'en'
+          ? 'Your code was accepted and is now marked as used on the server, but the balance could not be saved in this browser. Contact the admin and mention this code so your balance can be sorted out.'
+          : 'Kodemu diterima dan sudah tercatat terpakai di server, tetapi saldo gagal disimpan di peramban ini. Hubungi admin dan sampaikan kode ini agar saldomu dibantu.',
+      )
+    }
+    rememberRedeemedCode(storage, normalized)
+    return { ok: true, balance }
   }
   const serverCode = typeof obj.code === 'string' ? obj.code : ''
   // not_configured diperiksa SEBELUM 503 umum: ia satu-satunya jawaban

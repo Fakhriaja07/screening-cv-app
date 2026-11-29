@@ -218,7 +218,15 @@ export class UpstashRedeemStore implements RedeemStore {
   async registerAttempt(ip: string): Promise<boolean> {
     const key = RATE_KEY_PREFIX + ip
     const count = await this.command(['INCR', key])
-    if (count === 1) {
+    // TTL diperiksa pada SETIAP percobaan, bukan hanya hitungan
+    // pertama (sapuan bug 2026-11-29): sebelumnya EXPIRE hanya
+    // dipasang bila INCR mengembalikan 1, sebagai perintah terpisah —
+    // satu kegagalan EXPIRE pertama meninggalkan kunci TANPA masa
+    // berlaku, INCR berikutnya tidak pernah lagi bernilai 1, dan IP
+    // itu tertolak rate_limited selamanya. TTL -1 berarti kunci ada
+    // tanpa kedaluwarsa: pasang jendelanya sekarang.
+    const ttl = await this.command(['TTL', key])
+    if (ttl === -1) {
       await this.command(['EXPIRE', key, Math.floor(REDEEM_RATE_LIMIT_WINDOW_MS / 1000)])
     }
     return typeof count === 'number' && count > REDEEM_RATE_LIMIT_MAX
@@ -334,8 +342,12 @@ export default async function handler(
 ): Promise<void> {
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
 
+  // Galat paling awal (metode salah, body bukan JSON, body kosong)
+  // terjadi sebelum `lang` bisa diketahui dari body, jadi pesannya
+  // dwibahasa dalam satu string (sapuan bug 2026-11-29) — semua
+  // galat sesudah titik ini mengikuti `lang` seperti biasa.
   if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Metode tidak diizinkan. Gunakan POST.' })
+    res.status(405).json({ error: 'Metode tidak diizinkan. Gunakan POST. / Method not allowed. Use POST.' })
     return
   }
 
@@ -346,13 +358,13 @@ export default async function handler(
     try {
       payload = JSON.parse(req.body) as Record<string, unknown>
     } catch {
-      res.status(400).json({ error: 'Format data tidak valid (bukan JSON).' })
+      res.status(400).json({ error: 'Format data tidak valid (bukan JSON). / Invalid data format (not JSON).' })
       return
     }
   } else if (req.body && typeof req.body === 'object') {
     payload = req.body as Record<string, unknown>
   } else {
-    res.status(400).json({ error: 'Data permintaan kosong atau tidak valid.' })
+    res.status(400).json({ error: 'Data permintaan kosong atau tidak valid. / The request data is empty or invalid.' })
     return
   }
 

@@ -1468,8 +1468,12 @@ async function streamAnalysis(res: AiResponse, opts: StreamOptions): Promise<voi
 export default async function handler(req: AiRequest, res: AiResponse): Promise<void> {
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
 
+  // Galat paling awal (metode salah, body bukan JSON, body kosong)
+  // terjadi sebelum `lang` bisa diketahui dari body, jadi pesannya
+  // dwibahasa dalam satu string (sapuan bug 2026-11-29) — semua
+  // galat sesudah titik ini mengikuti `lang` seperti biasa.
   if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Metode tidak diizinkan. Gunakan POST.' })
+    res.status(405).json({ error: 'Metode tidak diizinkan. Gunakan POST. / Method not allowed. Use POST.' })
     return
   }
 
@@ -1479,13 +1483,13 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
     try {
       payload = JSON.parse(req.body) as Record<string, unknown>
     } catch {
-      res.status(400).json({ error: 'Format data tidak valid (bukan JSON).' })
+      res.status(400).json({ error: 'Format data tidak valid (bukan JSON). / Invalid data format (not JSON).' })
       return
     }
   } else if (req.body && typeof req.body === 'object') {
     payload = req.body as Record<string, unknown>
   } else {
-    res.status(400).json({ error: 'Data permintaan kosong atau tidak valid.' })
+    res.status(400).json({ error: 'Data permintaan kosong atau tidak valid. / The request data is empty or invalid.' })
     return
   }
 

@@ -1,11 +1,19 @@
 // Hash SHA-256 dari kode token Analisis AI yang sah (batch 1, dibuat 2026-11-21).
 //
-// Situs hanya menyimpan HASH-nya: kode asli tidak ada di repo ini dan
-// dipegang pemilik situs di luar repo. Pengguna membayar via QRIS, admin
-// memeriksa pembayaran lalu memberikan 1 kode; pengguna menukarkan kode
-// di kartu Analisis AI. Validasi: hash SHA-256 dari input (dinormalisasi
-// uppercase) dicocokkan ke daftar ini — lihat redeemTokenCode di
-// src/lib/payment.ts.
+// PERINGATAN — berkas ini HANYA boleh diimpor oleh endpoint server
+// api/redeem-token.ts. JANGAN PERNAH mengimpornya dari kode klien
+// (src/lib/payment.ts, App.tsx, atau modul browser mana pun): daftar
+// hash yang ikut ke bundle publik bisa ditebak paksa secara offline.
+//
+// Kode asli tidak ada di repo ini dan dipegang pemilik situs di luar
+// repo. Pengguna membayar via QRIS, admin memeriksa pembayaran lalu
+// memberikan 1 kode; pengguna menukarkan kode di kartu Analisis AI.
+// Sejak cutover 2026-11-29 validasi berjalan di SERVER: klien mengirim
+// kode ke POST /api/redeem-token, server mencocokkan hash SHA-256
+// input (dinormalisasi uppercase) ke daftar ini dan mencatat
+// pemakaian secara atomik — lihat redeemTokenOnServer di
+// api/redeem-token.ts. src/lib/payment.ts hanya memanggil endpoint
+// itu dan mengelola saldo lokal; ia TIDAK memvalidasi kode.
 
 export const TOKEN_CODE_HASHES: readonly string[] = [
   'c5aa1faf6e810e53172762f23f39f96bc8cc5033633c1da6e89606e66cdcec3b',
