@@ -73,7 +73,6 @@ import {
   FALLBACK_ROLE_SKILLS,
   ROLE_SKILLS,
   SKILL_DISPLAY_EN,
-  buildSummaryTemplate,
   checkSkills,
   getCheckExample,
   getRoleSkills,
@@ -484,7 +483,7 @@ check(
   `kuat+Data Analyst relevansi ${checkOf(strongRole, 'relevansi-ringkasan')?.score}/3 (ringkasan maks ${checkOf(strongRole, 'ringkasan')?.max}), menengah+Akuntansi ${checkOf(mediumWrongRole, 'relevansi-ringkasan')?.score}/3, tanpa peran: pemeriksaan tidak ada`,
 )
 
-// ---------- Uji Fase 2: contoh kalimat, template, daftar skill ----------
+// ---------- Uji Fase 2: contoh kalimat, daftar skill ----------
 
 const weakTop3 = weak.priorities.slice(0, 3)
 check(
@@ -513,18 +512,10 @@ check(
   'harus null',
 )
 
-const tplRole = buildSummaryTemplate('Data Analyst')
-const tplEmpty = buildSummaryTemplate('   ')
-check(
-  'Fase 2: template ringkasan memakai posisi target',
-  tplRole.includes('posisi Data Analyst') && tplRole.includes('[skill 1]'),
-  `dengan peran: "…${tplRole.slice(tplRole.indexOf('posisi'), tplRole.indexOf('posisi') + 30)}…"`,
-)
-check(
-  'Fase 2: template tanpa posisi → placeholder peran',
-  tplEmpty.includes('[posisi yang dilamar]'),
-  'placeholder [posisi yang dilamar] tampil',
-)
+// Template ringkasan (buildSummaryTemplate + bagiannya di kartu hasil)
+// DIHAPUS atas keputusan pengguna 2026-11-29 — dua asersi template Fase 2
+// yang dulu ada di sini ikut dicabut; penghapusan dikunci oleh asersi
+// "Template ringkasan: seluruh bagian template sudah dihapus" di bawah.
 
 // ---------- Uji contoh personal "Contoh dari CV-mu" (2026-11-24) ----------
 // Kutipan harus berasal dari teks CV yang dianalisis sendiri (bukan
@@ -2183,10 +2174,8 @@ check(
   'gaya .fold-toggle menjaga target sentuh minimum 44px',
 )
 check(
-  'Tampilan hasil: isi kartu lipat tidak berubah (template, daftar skill, riwayat, hapus riwayat tetap sama)',
-  appTsxText.includes('className="template-box"') &&
-    appTsxText.includes('buildSummaryTemplate(effectiveRoles[0]') &&
-    appTsxText.includes('className="skill-list"') &&
+  'Tampilan hasil: isi kartu lipat tidak berubah (daftar skill, riwayat, hapus riwayat tetap sama)',
+  appTsxText.includes('className="skill-list"') &&
     appTsxText.includes('className="history-list"') &&
     appTsxText.includes('onClick={handleClearHistory}') &&
     appTsxText.includes('className="chips-group"'),
@@ -2295,12 +2284,18 @@ check(
   'gerbang receivedEvent dihapus; orkestrator ai.ts selalu mencoba jalur non-streaming sekali pada kegagalan streaming inti; App memanggil runAiAnalysis',
 )
 check(
-  'Template: tombol Salin Template sudah dihapus (keputusan 2026-11-21)',
+  'Template ringkasan: seluruh bagian template sudah dihapus dari kartu hasil (keputusan 2026-11-29; tombol Salin Template lebih dulu dihapus 2026-11-21)',
   !appTsxText.includes('Salin Template') &&
     !appTsxText.includes('handleCopyTemplate') &&
     !appTsxText.includes('copiedTemplate') &&
-    appTsxText.includes('template-box'),
-  'tidak ada lagi tombol/handler salin template; kotak teks template tetap tampil',
+    !appTsxText.includes('template-box') &&
+    !appTsxText.includes('buildSummaryTemplate') &&
+    !appTsxText.includes('templateSub') &&
+    !appTsxText.includes('templateIntro') &&
+    !appTsxText.includes('Pakai template ini, lalu ganti') &&
+    appTsxText.includes("templateCardTitle: 'Daftar Skill'") &&
+    appTsxText.includes("templateCardTitle: 'Skill List'"),
+  'tidak ada lagi tombol salin, subjudul, petunjuk, maupun kotak teks template; judul kartu kini "Daftar Skill" / "Skill List" dan Daftar Skill tetap dirender',
 )
 
 // ---------- Uji contoh hasil beranda + artikel SEO (2026-11-24) ----------
@@ -4529,12 +4524,10 @@ check(
   )
 
   check(
-    'i18n: contoh generik & template ringkasan mengikuti bahasa',
+    'i18n: contoh generik mengikuti bahasa',
     getCheckExample('hasil-terukur', 'en') !== null &&
       getCheckExample('hasil-terukur', 'en')!.catatan.includes('square brackets') &&
       getCheckExample('hasil-terukur')!.catatan.includes('kurung siku') &&
-      buildSummaryTemplate('', 'en').includes('Currently seeking') &&
-      buildSummaryTemplate('').includes('Saat ini mencari posisi') &&
       Object.keys(CHECK_EXAMPLES_EN).length === Object.keys(CHECK_EXAMPLES).length,
     `contoh en: ${Object.keys(CHECK_EXAMPLES_EN).length}/${Object.keys(CHECK_EXAMPLES).length} entri`,
   )
@@ -5147,15 +5140,8 @@ Saya belum memiliki sertifikat apa pun saat ini.`,
     `Negosiasi → ${SKILL_DISPLAY_EN['Negosiasi']}`,
   )
 
-  // (12) Template ringkasan EN tanpa posisi: placeholder utuh, bukan
-  // "a [the position you are applying for] position".
-  const templateNoRole = buildSummaryTemplate('', 'en')
-  check(
-    'Audit 2026-11-29: template ringkasan EN tanpa posisi memakai placeholder utuh',
-    templateNoRole.includes('[the position you are applying for]') &&
-      !templateNoRole.includes('a [the position you are applying for] position'),
-    `cuplikan: "…${templateNoRole.slice(-110)}"`,
-  )
+  // (12) Template ringkasan EN — asersinya dicabut bersama penghapusan
+  // fitur Template Ringkasan (keputusan pengguna 2026-11-29).
 
   // (13) Label vonis riwayat diterjemahkan saat dirender, dua arah,
   // label tak dikenal diteruskan apa adanya.

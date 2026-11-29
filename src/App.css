@@ -1870,7 +1870,7 @@ img {
   font-size: 13.5px;
 }
 
-/* ===== Contoh perbaikan, template & daftar skill (Fase 2) ===== */
+/* ===== Contoh perbaikan & daftar skill (Fase 2) ===== */
 .example-wrap {
   margin-top: 8px;
 }
@@ -1943,19 +1943,6 @@ img {
   font-size: 15px;
   color: var(--ink);
   margin: 20px 0 8px;
-}
-.template-box {
-  background: var(--blue-50);
-  border: 1px solid var(--blue-200);
-  border-radius: var(--radius-s);
-  padding: 12px 14px;
-  color: #312e81;
-  font-size: 14.5px;
-  line-height: 1.6;
-  margin: 10px 0 12px;
-  /* Lebar baca nyaman: baris teks template tidak membentang selebar
-     kartu pada layar lebar (tidak berpengaruh di ponsel). */
-  max-width: 68ch;
 }
 .skill-list {
   list-style: none;

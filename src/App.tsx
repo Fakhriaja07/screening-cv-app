@@ -41,7 +41,6 @@ import {
   redeemTokenCode,
 } from './lib/payment'
 import {
-  buildSummaryTemplate,
   checkSkills,
   getCheckExample,
   getRoleSkills,
@@ -144,10 +143,7 @@ const UI_TEXT = {
     genericLabel: 'Contoh:',
     beforeTag: 'Sebelum:',
     afterTag: 'Sesudah:',
-    templateCardTitle: 'Template Ringkasan & Daftar Skill',
-    templateSub: 'Template Ringkasan',
-    templateIntro:
-      'Pakai template ini, lalu ganti semua bagian dalam [kurung siku] dengan datamu sendiri.',
+    templateCardTitle: 'Daftar Skill',
     skillNote:
       'Pencocokan dilakukan sederhana dari teks CV — skill yang kamu tulis dengan nama lain bisa saja tidak tertangkap di daftar ini.',
     skillPresent: 'Sudah ada di CV',
@@ -274,10 +270,7 @@ const UI_TEXT = {
     genericLabel: 'Example:',
     beforeTag: 'Before:',
     afterTag: 'After:',
-    templateCardTitle: 'Summary Template & Skill Checklist',
-    templateSub: 'Summary Template',
-    templateIntro:
-      'Use this template, then replace everything in [square brackets] with your own details.',
+    templateCardTitle: 'Skill List',
     skillNote:
       'Matching is done simply from your CV text — a skill you wrote under a different name may not show up in this list.',
     skillPresent: 'Already in your CV',
@@ -2027,12 +2020,8 @@ export default function App() {
                 )}
               </div>
 
-              {/* ----- TEMPLATE RINGKASAN & DAFTAR SKILL (Fase 2) ----- */}
+              {/* ----- DAFTAR SKILL (Fase 2; Template Ringkasan dihapus 2026-11-29) ----- */}
               <CollapsibleCard id="template" iconD={I.book} title={t.templateCardTitle}>
-
-                <h4 className="subhead">{t.templateSub}</h4>
-                <p>{t.templateIntro}</p>
-                <div className="template-box">{buildSummaryTemplate(effectiveRoles[0] ?? '', lang)}</div>
 
                 {/* Daftar skill dirinci PER POSISI: satu blok untuk tiap
                     posisi efektif (chip + draf). Tanpa posisi, satu blok

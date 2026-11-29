@@ -1,5 +1,5 @@
-// Contoh kalimat perbaikan per pemeriksaan + template ringkasan + kamus
-// skill per peran — Fase 2 roadmap.
+// Contoh kalimat perbaikan per pemeriksaan + kamus skill per peran —
+// Fase 2 roadmap.
 //
 // Semua contoh bersifat GENERIK-ILUSTRATIF: bukan klaim pengalaman pengguna.
 // Angka pada contoh memakai placeholder [kurung siku] yang harus diganti
@@ -451,32 +451,6 @@ export const CHECK_EXAMPLES_EN: Record<string, CheckExample> = {
 export function getCheckExample(checkId: string, lang: Lang = 'id'): CheckExample | null {
   if (lang === 'en') return CHECK_EXAMPLES_EN[checkId] ?? null
   return CHECK_EXAMPLES[checkId] ?? null
-}
-
-// ---------- Template ringkasan profil ----------
-
-// Template isi-titik-titik. Posisi target pengguna disisipkan otomatis bila
-// diisi; semua bagian lain tetap placeholder [kurung siku] untuk diganti
-// dengan data asli pengguna.
-export function buildSummaryTemplate(targetRole: string, lang: Lang = 'id'): string {
-  const role = targetRole.trim()
-  if (lang === 'en') {
-    // Posisi kosong: placeholder utuh menggantikan seluruh frasa
-    // "a … position" — versi lama menghasilkan "a [the position you
-    // are applying for] position" yang janggal (audit 2026-11-29).
-    const roleText = role ? `a ${role} position` : '[the position you are applying for]'
-    return (
-      `[Your profession or field of study] with [X years] of experience in [your main field]. ` +
-      `Skilled in [skill 1], [skill 2], and [skill 3], with a track record that includes [your strongest achievement — use numbers where you can]. ` +
-      `Currently seeking ${roleText} where I can contribute to [the kind of company or team you want to join].`
-    )
-  }
-  const roleText = role ? role : '[posisi yang dilamar]'
-  return (
-    `[Profesi atau jurusanmu] dengan pengalaman [X tahun] di bidang [bidang utama]. ` +
-    `Terampil dalam [skill 1], [skill 2], dan [skill 3], dengan pencapaian [pencapaian terbaikmu — pakai angka bila ada]. ` +
-    `Saat ini mencari posisi ${roleText} untuk berkontribusi di [jenis perusahaan atau tim].`
-  )
 }
 
 import { expandJobTitle } from './jobGlossary'
