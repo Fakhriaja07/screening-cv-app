@@ -4771,6 +4771,26 @@ check(
       appTsxText.includes('winnerNote'),
     'chip terpilih + draf; catatan pemenang tampil di kartu hasil',
   )
+  // Perbaikan 2026-11-29 (laporan pengguna): pada 3 chip kolom "Tambah
+  // posisi lain…" tetap aktif — input tidak pernah dinonaktifkan,
+  // dropdown tetap membuka, dan draf yang diketik diam-diam dibuang
+  // normalizeTargetRoles. Kini kolom & tombol dropdown TERKUNCI
+  // (disabled) selama penuh, daftar tidak dirender, dan teks batas
+  // tampil permanen; menghapus satu chip membukanya lagi.
+  check(
+    'Banyak posisi (e): kolom pemilih TERKUNCI saat 3 posisi terpilih (tidak ada jalur chip ke-4)',
+    appTsxText.includes('MAX_TARGET_ROLES') &&
+      appTsxText.includes('const full = values.length >= MAX_TARGET_ROLES') &&
+      appTsxText.split('disabled={full}').length - 1 >= 2 &&
+      appTsxText.includes('open && !full') &&
+      appTsxText.includes('roleFullPlaceholder') &&
+      appTsxText.includes("'Maksimal 3 posisi'") &&
+      appTsxText.includes("'Maximum of 3 positions'") &&
+      appTsxText.includes("full || notice === 'limit'") &&
+      appCssText.includes('.role-box input:disabled') &&
+      appCssText.includes('.combo-toggle:disabled'),
+    'input + tombol dropdown disabled, daftar dijaga !full, placeholder & pesan batas dwibahasa tampil selama penuh',
+  )
 
   // Riwayat: entri menyimpan seluruh daftar; himpunan dibandingkan utuh.
   const multiEntry = entryFromResult(

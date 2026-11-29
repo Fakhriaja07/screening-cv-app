@@ -719,6 +719,16 @@ img {
   /* Target sentuh minimum 44px (audit 2026-11-29; sebelumnya 38px). */
   min-height: 44px;
 }
+/* Terkunci saat chip sudah 3 (2026-11-29): redup + kursor larangan,
+   agar jelas kolom tidak bisa dipakai menambah lagi. */
+.role-box input:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.role-box .combo-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .role-box .combo-toggle {
   position: static;
   flex: 0 0 auto;

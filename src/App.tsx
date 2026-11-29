@@ -3,6 +3,7 @@ import './App.css'
 import {
   analyzeCv,
   countWords,
+  MAX_TARGET_ROLES,
   normalizeTargetRoles,
   type AnalysisResult,
   type CheckItem,
@@ -91,6 +92,7 @@ const UI_TEXT = {
     roleMultiHint:
       'Bisa sampai 3 posisi. Skor relevansi mengikuti posisi yang paling cocok. Posisi lain tetap dirinci di bawah.',
     roleAddPlaceholder: 'Tambah posisi lain…',
+    roleFullPlaceholder: 'Maksimal 3 posisi',
     roleLimitMsg: 'Maksimal 3 posisi. Hapus salah satu posisi di atas untuk menggantinya.',
     roleDupMsg: 'Posisi itu sudah ada di pilihanmu.',
     winnerNote: (role: string) =>
@@ -218,6 +220,7 @@ const UI_TEXT = {
     roleMultiHint:
       'You can pick up to 3 positions. The relevance score follows the best-matching one. The others are still broken down below.',
     roleAddPlaceholder: 'Add another position…',
+    roleFullPlaceholder: 'Maximum of 3 positions',
     roleLimitMsg: 'Maximum of 3 positions. Remove one above to replace it.',
     roleDupMsg: 'That position is already in your selection.',
     winnerNote: (role: string) =>
@@ -580,8 +583,11 @@ function CollapsibleCard({
 // tetap teks bebas dengan dropdown terfilter dari lib/roleOptions —
 // memilih pilihan ATAU menekan Enter/koma memasukkan teks kolom
 // sebagai chip baru. Duplikat ditolak dan batas 3 ditegakkan lewat
-// normalizeTargetRoles (lib/analyze), dengan pesan kecil di bawah
-// kolom. Satu posisi tetap cara pakai utama: tanpa chip, tampilannya
+// normalizeTargetRoles (lib/analyze); begitu chip mencapai 3, kolom
+// ketik & tombol dropdown TERKUNCI (disabled) dan teks batas tampil
+// permanen di bawah kolom, sampai satu chip dihapus (perbaikan
+// 2026-11-29: sebelumnya kolom tetap aktif walau sudah penuh).
+// Satu posisi tetap cara pakai utama: tanpa chip, tampilannya
 // sama seperti combobox lama.
 function RoleMultiCombobox({
   values,
@@ -605,6 +611,10 @@ function RoleMultiCombobox({
   const optionRefs = useRef<(HTMLLIElement | null)[]>([])
   const options = useMemo(() => filterRoleOptions(draft), [draft])
   const listId = 'role-combo-list'
+  // Penuh = chip sudah mencapai batas: kolom & dropdown dikunci
+  // total agar tidak ada jalur tambah yang tersisa (lihat komentar
+  // komponen di atas).
+  const full = values.length >= MAX_TARGET_ROLES
 
   // Baris tersorot selalu terlihat: gulir daftar internal mengikuti
   // navigasi keyboard, tanpa menggeser halaman.
@@ -635,6 +645,12 @@ function RoleMultiCombobox({
     }
     setNotice(null)
     onValuesChange(next)
+    if (next.length >= MAX_TARGET_ROLES) {
+      // Chip ke-3 baru masuk: tutup dropdown; render daftar juga
+      // dijaga !full, dan kolom terkunci lewat disabled.
+      setOpen(false)
+      setHighlight(-1)
+    }
     return true
   }
 
@@ -721,7 +737,7 @@ function RoleMultiCombobox({
           type="text"
           role="combobox"
           aria-label={t.roleComboLabel}
-          aria-expanded={open}
+          aria-expanded={open && !full}
           aria-controls={listId}
           aria-activedescendant={
             open && highlight >= 0 ? `${listId}-${highlight}` : undefined
@@ -745,12 +761,20 @@ function RoleMultiCombobox({
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={handleKeyDown}
-          placeholder={values.length ? t.roleAddPlaceholder : t.rolePlaceholder}
+          disabled={full}
+          placeholder={
+            full
+              ? t.roleFullPlaceholder
+              : values.length
+                ? t.roleAddPlaceholder
+                : t.rolePlaceholder
+          }
         />
         <button
           type="button"
           className={`combo-toggle${open ? ' open' : ''}`}
           aria-label={t.roleToggleLabel}
+          disabled={full}
           tabIndex={-1}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
@@ -760,7 +784,7 @@ function RoleMultiCombobox({
         >
           <Icon d={I.chev} size={18} />
         </button>
-        {open && (
+        {open && !full && (
           <ul
             className="combo-list"
             role="listbox"
@@ -796,7 +820,9 @@ function RoleMultiCombobox({
           </ul>
         )}
       </div>
-      {notice === 'limit' && <p className="role-notice">{t.roleLimitMsg}</p>}
+      {(full || notice === 'limit') && (
+        <p className="role-notice">{t.roleLimitMsg}</p>
+      )}
       {notice === 'dup' && <p className="role-notice">{t.roleDupMsg}</p>}
     </div>
   )
