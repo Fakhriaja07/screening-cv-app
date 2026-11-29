@@ -33,6 +33,7 @@ import {
   entryRoles,
   formatHistoryDate,
   historyRoleLabel,
+  historyVerdictLabel,
   historyRoleSetsMatch,
   historyRolesMatch,
   loadHistory,
@@ -97,7 +98,8 @@ import {
   getRoleSkills,
   skillDisplayName,
 } from '../src/lib/examples'
-import { ROLE_OPTIONS, filterRoleOptions } from '../src/lib/roleOptions'
+import { ROLE_OPTIONS, filterRoleOptions, roleOptionLabel } from '../src/lib/roleOptions'
+import { extractTextFromFile } from '../src/lib/readFile'
 import {
   buildReportText,
   formatReportDate,
@@ -3173,7 +3175,7 @@ check(
   !privacyHtmlText.includes('Midtrans') &&
     privacyHtmlText.includes('QRIS merchant GoPay pemilik situs') &&
     privacyHtmlText.includes('kode sekali pakai') &&
-    privacyHtmlText.includes('28 November 2026'),
+    privacyHtmlText.includes('29 November 2026'),
   'halaman privasi publik harus cocok dengan alur pembayaran yang benar-benar berjalan',
 )
 
@@ -4647,6 +4649,423 @@ Microsoft Word, Microsoft Excel, Mengetik, Pengarsipan, Administrasi`
       appTsxText.includes("'Comparison by Position'") &&
       appTsxText.includes('rc-win'),
     'kartu hasil merender roleComparisons; nilai penentu skor utama ditebalkan',
+  )
+}
+
+// ---------- Regresi audit menyeluruh (2026-11-29) ----------
+// Setiap uji di bagian ini mengunci satu celah yang TERBUKTI sebelum
+// diperbaiki pada audit 2026-11-29. Patokan skor tidak berubah oleh
+// satu pun perbaikan ini (dibuktikan suite penuh di atas).
+{
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const readSrc = (rel: string) => readFileSync(resolve(root, rel), 'utf8')
+
+  // (1) Kata kerja aksi & hasil terukur hanya dihitung dari wilayah
+  // bukti (ringkasan + pengalaman + proyek) — blok sampah di luar
+  // bagian tidak lagi bisa menggelembungkan Pengalaman ke nilai penuh.
+  const junkBlock = `\n\nCatatan Tambahan
+mengelola memimpin mengembangkan meningkatkan merancang menganalisis mengoordinasikan melatih menegosiasikan mengawasi membangun mengoptimalkan menyusun mengevaluasi mengimplementasikan memfasilitasi memantau mengurangi mempercepat meluncurkan menyelesaikan membuat menciptakan memproses memverifikasi mendokumentasikan mengarsipkan
+Meningkatkan penjualan 250% dan memotong biaya Rp50.000.000 dalam 3 bulan untuk 500 pelanggan dengan efisiensi 99,9%.`
+  const medBase = analyzeCv(MEDIUM_CV)
+  const medJunk = analyzeCv(MEDIUM_CV + junkBlock)
+  check(
+    'Audit 2026-11-29: blok sampah di luar bagian tidak menaikkan kata kerja aksi & hasil terukur',
+    checkOf(medBase, 'kata-kerja-aksi')?.score === checkOf(medJunk, 'kata-kerja-aksi')?.score &&
+      checkOf(medBase, 'hasil-terukur')?.score === checkOf(medJunk, 'hasil-terukur')?.score,
+    `kata kerja ${checkOf(medBase, 'kata-kerja-aksi')?.score} → ${checkOf(medJunk, 'kata-kerja-aksi')?.score}; hasil terukur ${checkOf(medBase, 'hasil-terukur')?.score} → ${checkOf(medJunk, 'hasil-terukur')?.score} (sebelum perbaikan: blok sampah menaikkan CV jujur 72 → 84)`,
+  )
+
+  // (2) Relevansi memakai kata utuh: "pendataan" bukan "data".
+  const pendataan = analyzeCv(
+    `Dodi Saputra
+dodi.saputra@gmail.com | 0813-1111-2222
+
+Ringkasan
+Berpengalaman dalam pendataan arsip dan pendataan inventaris kantor selama bertahun-tahun.
+
+Pengalaman
+Staf Administrasi — PT Arsip Nusantara (2021 - 2024)
+- Melakukan pendataan dokumen masuk dan keluar setiap hari.
+- Menyusun arsip berdasarkan kategori.
+
+Pendidikan
+SMA Negeri 2 Bandung (2018 - 2021)
+
+Keahlian
+Microsoft Excel, Microsoft Word`,
+    { targetRole: 'Data Analyst' },
+  )
+  check(
+    'Audit 2026-11-29: relevansi kata utuh — "pendataan" tidak memenuhi kata kunci "data"',
+    checkOf(pendataan, 'relevansi-ringkasan')?.score === 0,
+    `relevansi ringkasan ${checkOf(pendataan, 'relevansi-ringkasan')?.score}/3 (sebelum perbaikan: 3/3 lewat substring)`,
+  )
+
+  // (3) Peringatan posisi memakai kata peran hasil perluasan glosarium:
+  // target "QC" pada CV Quality Control tidak lagi diperingatkan
+  // "posisi tidak disebut" padahal relevansinya penuh.
+  const qcCv = analyzeCv(
+    `Sari Wulandari
+sari.wulandari@gmail.com | 0813-2222-3333
+
+Ringkasan
+Quality Control berpengalaman memeriksa kualitas produk manufaktur.
+
+Pengalaman
+Quality Control — PT Maju Bersama (2020 - 2024)
+- Memeriksa kualitas produk sesuai standar perusahaan.
+- Mencatat hasil inspeksi harian.
+
+Pendidikan
+SMK Negeri 3 Surabaya (2017 - 2020)
+
+Keahlian
+Inspeksi Visual, Kalibrasi Alat Ukur`,
+    { targetRole: 'QC' },
+  )
+  check(
+    'Audit 2026-11-29: peringatan posisi mengikuti perluasan glosarium (QC)',
+    qcCv.roleWarning === null,
+    `roleWarning: ${JSON.stringify(qcCv.roleWarning)} (sebelum perbaikan: peringatan kontradiktif padahal relevansi 3/3)`,
+  )
+
+  // (4) Heading bernomor ("1. Ringkasan") terbaca sebagai heading —
+  // hasil identik dengan versi tanpa nomor, termasuk struktur bullet
+  // (heading bernomor bukan bullet isi).
+  const numberedBody = (heads: string[]) => `Budi Santoso
+budi.santoso@gmail.com | 0812-9876-5432 | linkedin.com/in/budisantoso
+
+${heads[0]}Ringkasan
+Saya lulusan baru yang tertarik di bidang administrasi dan data entry, terbiasa menggunakan komputer.
+
+${heads[1]}Pengalaman
+Magang Administrasi — PT Sinar Abadi (2023)
+- Membantu mengelola arsip dokumen perusahaan setiap hari.
+- Membuat laporan sederhana untuk tim administrasi.
+- Melayani pelanggan yang datang ke kantor.
+
+${heads[2]}Pendidikan
+SMK Negeri 1 Jakarta — Jurusan Administrasi Perkantoran (2020 - 2023)
+
+${heads[3]}Keahlian
+Microsoft Word, Microsoft Excel, Mengetik, Internet`
+  const plainHeads = analyzeCv(numberedBody(['', '', '', '']))
+  const numberedHeads = analyzeCv(numberedBody(['1. ', '2. ', '3. ', '4. ']))
+  check(
+    'Audit 2026-11-29: heading bernomor dinilai identik dengan heading biasa',
+    plainHeads.total === numberedHeads.total &&
+      checkOf(plainHeads, 'bullet')?.score === checkOf(numberedHeads, 'bullet')?.score,
+    `total ${plainHeads.total} vs ${numberedHeads.total}; bullet ${checkOf(plainHeads, 'bullet')?.score} vs ${checkOf(numberedHeads, 'bullet')?.score} (sebelum perbaikan: contoh kuat anjlok 96 → 76)`,
+  )
+
+  // (5) Frasa lemah tidak lagi lolos lewat tanda hubung/spasi ganda/
+  // kata menyatu.
+  const clicheVariants = analyzeCv(
+    `Rina Amelia
+rina.amelia@gmail.com | 0812-3333-4444
+
+Ringkasan
+Saya pekerja-keras, teamplayer, mampu bekerja dibawah tekanan, dan bersedia ditempatkan di mana pun.
+
+Pengalaman
+Kasir — Toko Berkah (2022 - 2024)
+- Melayani pembeli dan mengoperasikan mesin kasir setiap hari.
+
+Pendidikan
+SMA Negeri 1 Semarang (2019 - 2022)
+
+Keahlian
+Mesin Kasir, Microsoft Excel`,
+  )
+  check(
+    'Audit 2026-11-29: varian ejaan frasa lemah tetap tertangkap (pekerja-keras, teamplayer, dst.)',
+    checkOf(clicheVariants, 'frasa-lemah')?.score === 0,
+    `frasa-lemah ${checkOf(clicheVariants, 'frasa-lemah')?.score}/2; pesan: ${checkOf(clicheVariants, 'frasa-lemah')?.message.slice(0, 80)}…`,
+  )
+
+  // (6) IPK: angka mirip IPK di luar konteks nilai ("Biaya SPP 3,75
+  // juta") dan nilai mustahil ("IPK 4,99") tidak lagi bernilai penuh;
+  // IPK sah tetap terbaca.
+  const eduCv = (edu: string) => `Tono Wijaya
+tono.wijaya@gmail.com | 0812-4444-5555
+
+Ringkasan
+Lulusan baru yang teliti dan terbiasa bekerja dengan data.
+
+Pengalaman
+Magang — PT Data Cipta (2023)
+- Membantu entri data harian ke spreadsheet.
+
+Pendidikan
+${edu}
+
+Keahlian
+Microsoft Excel, Microsoft Word`
+  const gpaFee = analyzeCv(eduCv('Universitas Contoh — S1 Informatika (2019 - 2023)\nBiaya SPP 3,75 juta per semester dibayar tepat waktu.'))
+  const gpaImpossible = analyzeCv(eduCv('Universitas Contoh — S1 Informatika (2019 - 2023)\nIPK 4,99 dari skala 4,00.'))
+  const gpaValid = analyzeCv(eduCv('Universitas Contoh — S1 Informatika (2019 - 2023)\nIPK 3,75 dari skala 4,00.'))
+  check(
+    'Audit 2026-11-29: IPK divalidasi — biaya SPP & IPK 4,99 tidak bernilai, IPK 3,75 tetap terbaca',
+    checkOf(gpaFee, 'ipk')?.score === 0 &&
+      checkOf(gpaImpossible, 'ipk')?.score === 0 &&
+      checkOf(gpaValid, 'ipk')?.score === 3,
+    `SPP ${checkOf(gpaFee, 'ipk')?.score}/3; 4,99 ${checkOf(gpaImpossible, 'ipk')?.score}/3; 3,75 ${checkOf(gpaValid, 'ipk')?.score}/3`,
+  )
+
+  // (7) Penyebutan sertifikat dalam kalimat negasi tidak menghasilkan
+  // poin penyebutan.
+  const negCert = analyzeCv(
+    `Joko Prasetyo
+joko.prasetyo@gmail.com | 0812-5555-6666
+
+Ringkasan
+Lulusan SMK yang siap bekerja di bidang produksi.
+
+Pengalaman
+Operator — PT Karya Logam (2022 - 2024)
+- Mengoperasikan mesin produksi sesuai prosedur.
+
+Pendidikan
+SMK Negeri 1 Bekasi (2019 - 2022)
+
+Keahlian
+Mesin Produksi, K3 Dasar
+
+Catatan
+Saya belum memiliki sertifikat apa pun saat ini.`,
+  )
+  check(
+    'Audit 2026-11-29: "belum memiliki sertifikat" tidak lagi menghasilkan poin sertifikasi',
+    checkOf(negCert, 'sertifikasi')?.score === 0,
+    `sertifikasi ${checkOf(negCert, 'sertifikasi')?.score}/3 (sebelum perbaikan: 1/3 dari kalimat negasi)`,
+  )
+
+  // (8) Cabang pesan kedalaman entri yang mati hidup lagi: entri
+  // berkedalaman penuh menerima pesan "sudah baik", bukan saran
+  // perbaikan.
+  check(
+    'Audit 2026-11-29: pesan kedalaman entri nilai penuh menyatakan sudah baik',
+    (checkOf(strong, 'kedalaman-entri')?.message.endsWith('Kedalaman entrinya sudah baik.') ?? false) &&
+      checkOf(strong, 'kedalaman-entri')?.score === 3,
+    `pesan berakhir: "…${checkOf(strong, 'kedalaman-entri')?.message.slice(-35)}"`,
+  )
+
+  // (9) Nama file tidak dinilai untuk teks tempel tanpa bagian
+  // terstruktur (gerbang nama-file); CV berbagian tetap dinilai.
+  const sectionlessWithName = analyzeCv(WEAK_CV, { fileName: 'cv-final-terbaru.pdf' })
+  const sectionedWithName = analyzeCv(MEDIUM_CV, { fileName: 'CV_Budi_Santoso.pdf' })
+  check(
+    'Audit 2026-11-29: gerbang nama file — CV tanpa bagian tidak dinilai nama filenya',
+    checkOf(sectionlessWithName, 'nama-file')?.score === 0 &&
+      checkOf(sectionedWithName, 'nama-file')?.score === 2,
+    `tanpa bagian ${checkOf(sectionlessWithName, 'nama-file')?.score}/2; berbagian ${checkOf(sectionedWithName, 'nama-file')?.score}/2`,
+  )
+
+  // (10) Tata bahasa Inggris: tidak ada lagi "1 years/entries/roles/
+  // keywords" pada pesan mode EN untuk CV dengan tepat 1 entri.
+  const enMed = analyzeCv(MEDIUM_CV, { lang: 'en' })
+  const enMessages = enMed.aspects.flatMap((a) => a.checks).map((c) => c.message).join('\n')
+  check(
+    'Audit 2026-11-29: pesan EN memakai bentuk tunggal untuk jumlah 1',
+    !/\b1 (years|entries|roles|keywords|months)\b/.test(enMessages) &&
+      enMessages.includes('1 complete entry'),
+    'tidak ada "1 years/1 entries/1 roles/1 keywords"; "1 complete entry" berbentuk tunggal',
+  )
+
+  // (11) Kamus tampilan EN lengkap: 'Negosiasi' kini 'Negotiation'.
+  check(
+    'Audit 2026-11-29: SKILL_DISPLAY_EN menerjemahkan Negosiasi',
+    SKILL_DISPLAY_EN['Negosiasi'] === 'Negotiation',
+    `Negosiasi → ${SKILL_DISPLAY_EN['Negosiasi']}`,
+  )
+
+  // (12) Template ringkasan EN tanpa posisi: placeholder utuh, bukan
+  // "a [the position you are applying for] position".
+  const templateNoRole = buildSummaryTemplate('', 'en')
+  check(
+    'Audit 2026-11-29: template ringkasan EN tanpa posisi memakai placeholder utuh',
+    templateNoRole.includes('[the position you are applying for]') &&
+      !templateNoRole.includes('a [the position you are applying for] position'),
+    `cuplikan: "…${templateNoRole.slice(-110)}"`,
+  )
+
+  // (13) Label vonis riwayat diterjemahkan saat dirender, dua arah,
+  // label tak dikenal diteruskan apa adanya.
+  check(
+    'Audit 2026-11-29: label vonis riwayat mengikuti bahasa tampilan',
+    historyVerdictLabel('Sangat Siap Dilamar', 'en') === 'Ready to Apply' &&
+      historyVerdictLabel('Ready to Apply', 'id') === 'Sangat Siap Dilamar' &&
+      historyVerdictLabel('Label Lain', 'en') === 'Label Lain',
+    'ID→EN, EN→ID, dan label asing diteruskan utuh',
+  )
+
+  // (14) adminContactHref menolak kode nominal di luar 1–99: kode 150
+  // menghasilkan tautan yang sama dengan tanpa kode (bukan "Rp5.150").
+  check(
+    'Audit 2026-11-29: adminContactHref memvalidasi rentang kode unik 1–99',
+    adminContactHref(150) === adminContactHref() &&
+      decodeURIComponent(adminContactHref(37)).includes('Rp5.037'),
+    'kode 150 → pesan tanpa nominal; kode 37 → Rp5.037 seperti sebelumnya',
+  )
+
+  // (15) Aset QRIS yang dirujuk App benar-benar ada di public/ —
+  // build baru tidak lagi bisa kehilangan gambar pembayaran.
+  check(
+    'Audit 2026-11-29: berkas QRIS yang dirujuk App ada di public/',
+    existsSync(resolve(root, 'public/QRIS.jpeg')) && readSrc('src/App.tsx').includes('/QRIS.jpeg'),
+    'public/QRIS.jpeg ada; App merujuk /QRIS.jpeg',
+  )
+
+  // (16) Kepala bagian AI pada laporan mengikuti bahasa: EN memakai
+  // "AI ANALYSIS:", ID tetap "ANALISIS AI:".
+  const fakeAi = {
+    ringkasan: 'Ringkasan uji.',
+    saranPenulisanUlang: [],
+    kekurangan: [],
+    saranRingkasan: 'Contoh ringkasan.',
+    perbaikanLengkap: [],
+  } as unknown as AiAnalysis
+  check(
+    'Audit 2026-11-29: kepala laporan AI dwibahasa',
+    buildReportText(strong, { lang: 'en', ai: fakeAi }).includes('AI ANALYSIS:') &&
+      buildReportText(strong, { lang: 'id', ai: fakeAi }).includes('ANALISIS AI:'),
+    'EN "AI ANALYSIS:"; ID "ANALISIS AI:"',
+  )
+
+  // (17) Dropdown posisi: label EN tampil & bisa dicari, nilai yang
+  // masuk kolom tetap kanonis; "Content Writer" kini peran pembuat
+  // konten, bukan Marketing.
+  const kasirOpt = filterRoleOptions('kasir')[0]
+  check(
+    'Audit 2026-11-29: pilihan posisi dwibahasa (label EN + pencarian EN, nilai kanonis)',
+    filterRoleOptions('cashier').some((o) => o.value === 'Kasir') &&
+      kasirOpt !== undefined &&
+      roleOptionLabel(kasirOpt, 'en') === 'Cashier' &&
+      roleOptionLabel(kasirOpt, 'id') === 'Kasir' &&
+      getRoleSkills('Content Writer').id === 'content-creator',
+    `cashier → ${filterRoleOptions('cashier').map((o) => o.value).join(', ')}; Content Writer → ${getRoleSkills('Content Writer').id}`,
+  )
+
+  // (18) Parser berkas: TXT UTF-16LE terbaca benar; berkas OLE
+  // (Word lama) bernama .txt ditolak dengan pesan panduan dwibahasa;
+  // sampah biner ditolak dengan pesan encoding.
+  const sampleTxt = 'Budi Santoso\nbudi.santoso@gmail.com\n\nPengalaman\nMagang Administrasi — PT Sinar Abadi (2023)\n- Membantu mengelola arsip dokumen perusahaan setiap hari.'
+  const u16 = new Uint8Array(2 + sampleTxt.length * 2)
+  u16[0] = 0xff
+  u16[1] = 0xfe
+  for (let i = 0; i < sampleTxt.length; i++) {
+    const c = sampleTxt.charCodeAt(i)
+    u16[2 + i * 2] = c & 0xff
+    u16[3 + i * 2] = (c >> 8) & 0xff
+  }
+  const decoded16 = await extractTextFromFile(new File([u16], 'cv.txt'))
+  const oleBytes = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, ...new Array(64).fill(0)])
+  let oleMsgId = ''
+  let oleMsgEn = ''
+  try {
+    await extractTextFromFile(new File([oleBytes], 'cv.txt'))
+  } catch (e) {
+    oleMsgId = (e as Error).message
+  }
+  try {
+    await extractTextFromFile(new File([oleBytes], 'cv.txt'), 'en')
+  } catch (e) {
+    oleMsgEn = (e as Error).message
+  }
+  const garbageBytes = new Uint8Array(200).map((_, i) => (i * 37 + 0xe9) % 256)
+  let garbageMsg = ''
+  try {
+    await extractTextFromFile(new File([garbageBytes], 'cv.txt'))
+  } catch (e) {
+    garbageMsg = (e as Error).message
+  }
+  check(
+    'Audit 2026-11-29: parser berkas — UTF-16 terbaca, .doc lama & sampah biner ditolak dengan pesan jelas dwibahasa',
+    decoded16.includes('Budi Santoso') &&
+      oleMsgId.includes('Format Word lama (.doc) tidak didukung') &&
+      oleMsgEn.includes('The old Word format (.doc) is not supported') &&
+      garbageMsg.includes('encoding'),
+    `UTF-16: "${decoded16.slice(0, 20)}…"; OLE id/en terdeteksi dari magic bytes; sampah → pesan encoding`,
+  )
+
+  // (19) Endpoint AI: pesan validasi mengikuti bahasa klien (bidang
+  // lang), default tetap Indonesia.
+  async function callHandlerLang(body: Record<string, unknown>, ip: string) {
+    let status = 0
+    let payload: Record<string, unknown> = {}
+    const res = {
+      status(code: number) {
+        status = code
+        return this
+      },
+      json(obj: Record<string, unknown>) {
+        payload = obj
+      },
+      setHeader() {},
+      write() {
+        return true
+      },
+      end() {},
+    }
+    await handler(
+      { method: 'POST', headers: { 'x-real-ip': ip }, body, socket: {} } as never,
+      res as never,
+    )
+    return { status, error: typeof payload.error === 'string' ? payload.error : '' }
+  }
+  const savedKey2 = process.env.OPENROUTER_API_KEY
+  delete process.env.OPENROUTER_API_KEY
+  const shortEn = await callHandlerLang({ cvText: 'pendek', lang: 'en' }, '198.51.100.77')
+  const shortId = await callHandlerLang({ cvText: 'pendek' }, '198.51.100.78')
+  if (savedKey2 !== undefined) process.env.OPENROUTER_API_KEY = savedKey2
+  check(
+    'Audit 2026-11-29: pesan galat endpoint AI mengikuti bahasa klien',
+    shortEn.status === 400 &&
+      shortEn.error.startsWith('Your CV text is too short') &&
+      shortId.status === 400 &&
+      shortId.error.startsWith('Teks CV terlalu pendek'),
+    `EN: "${shortEn.error.slice(0, 40)}…"; ID: "${shortId.error.slice(0, 40)}…"`,
+  )
+
+  // (20) Kunci-kunci sumber perbaikan sisi klien/server (pola yang
+  // tidak bisa diuji perilaku dari Node): token dipotong SEBELUM hasil
+  // tampil; dropzone bisa dioperasikan papan ketik; pemulihan tab basi
+  // dibatasi + dibersihkan; log server tanpa cuplikan jawaban model;
+  // impor tokenCodes berekstensi .js di rantai serverless.
+  const appText = readSrc('src/App.tsx')
+  const mainText = readSrc('src/main.tsx')
+  const apiText = readSrc('api/analyze-ai.ts')
+  const paymentText = readSrc('src/lib/payment.ts')
+  check(
+    'Audit 2026-11-29: perbaikan struktural terpasang (konsumsi token, dropzone, tab basi, log, impor .js)',
+    appText.includes('aiTokenUsedElsewhere') &&
+      appText.includes('onKeyDown') &&
+      mainText.includes('MAX_CHUNK_RELOADS') &&
+      mainText.includes('chunk-reload-notice') &&
+      !apiText.includes('cuplikan:') &&
+      paymentText.includes("from './tokenCodes.js'"),
+    'token hanya terpotong sebelum hasil tampil; dropzone merespons Enter/Spasi; muat ulang basi maks 2× + pemberitahuan; log tanpa isi jawaban; impor .js eksplisit',
+  )
+
+  // (21) Halaman statis jujur & lengkap: artikel tidak lagi menjanjikan
+  // fitur penanda yang sudah dihapus; sitemap memuat halaman
+  // privasi/syarat; privasi menyebut preferensi bahasa.
+  const articleText = readSrc('public/artikel/kesalahan-cv-fresh-graduate.html')
+  const sitemapText = readSrc('public/sitemap.xml')
+  const privacyText = readSrc('public/privacy.html')
+  const privacyEnText = readSrc('public/privacy-en.html')
+  check(
+    'Audit 2026-11-29: halaman statis — klaim artikel jujur, sitemap lengkap, privasi utuh',
+    !articleText.includes('ditandai') &&
+      articleText.includes('lebih dari 20 pemeriksaan lainnya') &&
+      sitemapText.includes('/privacy.html') &&
+      sitemapText.includes('/privacy-en.html') &&
+      sitemapText.includes('/terms.html') &&
+      privacyText.includes('Preferensi bahasa') &&
+      privacyEnText.includes('Language preference') &&
+      privacyText.includes('hreflang') &&
+      privacyEnText.includes('hreflang'),
+    'artikel tanpa janji fitur terhapus; sitemap 5 URL; daftar localStorage privasi memuat preferensi bahasa; hreflang dua arah',
   )
 }
 

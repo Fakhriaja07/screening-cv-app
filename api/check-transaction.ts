@@ -97,7 +97,6 @@ export default async function handler(
     console.error(`[check-transaction] Midtrans HTTP ${upstream.status} untuk ${orderId}`)
     res.status(502).json({
       error: 'Midtrans mengembalikan kesalahan saat memeriksa status. Coba lagi nanti.',
-      detail: `Midtrans HTTP ${upstream.status}`,
     })
     return
   }

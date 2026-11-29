@@ -3,6 +3,7 @@
 import { normalizeTargetRoles, type AnalysisResult } from './analyze'
 import type { PersonalExample } from './personalExamples'
 import { checkSkills, getRoleSkills } from './examples'
+import type { Lang } from './lang'
 
 export interface AiRewrite {
   asli: string
@@ -101,6 +102,12 @@ export interface AiRequestInput {
   // (perbaikanLengkap per batch). Tanpa mode, server menjalankan
   // perilaku lama "full" (satu panggilan gabungan).
   mode?: 'full' | 'core' | 'fixes'
+  // Bahasa antarmuka pengirim: memilih katalog pesan galat di klien
+  // DAN di server (audit 2026-11-29 — sebelumnya semua pesan galat
+  // selalu Bahasa Indonesia dan tampil mentah di mode Inggris).
+  // Bahasa HASIL analisis tidak mengikuti bidang ini; ia mengikuti
+  // bahasa CV seperti sebelumnya.
+  lang?: Lang
 }
 
 // Error permintaan AI dengan status HTTP asal (bila ada), agar
@@ -141,15 +148,30 @@ const STREAM_CLIENT_TIMEOUT_MS = 200_000
 const INVALID_RESULT_MESSAGE =
   'Jawaban AI tidak lengkap atau kosong. Coba lagi — tokenmu tidak terpakai bila analisis gagal.'
 
+// Katalog pesan galat klien dwibahasa (audit 2026-11-29). Bahasa
+// dipilih dari bidang lang pada masukan; tanpa lang, Indonesia —
+// perilaku lama persis.
+function aiText(lang: Lang | undefined, id: string, en: string): string {
+  return lang === 'en' ? en : id
+}
+function invalidResultMessage(lang?: Lang): string {
+  return aiText(
+    lang,
+    INVALID_RESULT_MESSAGE,
+    'The AI response was incomplete or empty. Please try again — your token is not used when an analysis fails.',
+  )
+}
+
 // Validasi bentuk hasil AI di sisi klien (audit 2026-11-24: sebelumnya
 // respons 200 langsung dipercaya lewat cast `as AiAnalysis`, sehingga
 // JSON sampah/null/kosong pun dianggap sukses dan token terpotong).
 // Aturannya meniru server: hasil harus memuat isi substantif, item
 // penulisan ulang/perbaikan yang kosong dibuang, dan bila daftar
 // pemeriksaan gagal dikirim maka perbaikanLengkap tidak boleh kosong.
-export function validateAiAnalysis(data: unknown, requestedFixCount = 0): AiAnalysis {
+export function validateAiAnalysis(data: unknown, requestedFixCount = 0, lang: Lang = 'id'): AiAnalysis {
+  const invalidMsg = invalidResultMessage(lang)
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    throw new Error(INVALID_RESULT_MESSAGE)
+    throw new Error(invalidMsg)
   }
   const obj = data as Record<string, unknown>
   const asStr = (v: unknown): string => (typeof v === 'string' ? v : '')
@@ -207,9 +229,9 @@ export function validateAiAnalysis(data: unknown, requestedFixCount = 0): AiAnal
     result.kekurangan.length > 0 ||
     result.saranRingkasan.trim() !== '' ||
     result.perbaikanLengkap.length > 0
-  if (!hasSubstance) throw new Error(INVALID_RESULT_MESSAGE)
+  if (!hasSubstance) throw new Error(invalidMsg)
   if (requestedFixCount > 0 && result.perbaikanLengkap.length === 0) {
-    throw new Error(INVALID_RESULT_MESSAGE)
+    throw new Error(invalidMsg)
   }
   return result
 }
@@ -258,10 +280,20 @@ export async function requestAiAnalysis(input: AiRequestInput): Promise<AiAnalys
   } catch {
     if (controller.signal.aborted) {
       throw new Error(
-        'Analisis AI terlalu lama tanpa jawaban. Coba lagi — tokenmu tidak terpakai bila analisis gagal.',
+        aiText(
+          input.lang,
+          'Analisis AI terlalu lama tanpa jawaban. Coba lagi — tokenmu tidak terpakai bila analisis gagal.',
+          'The AI analysis took too long to respond. Please try again — your token is not used when an analysis fails.',
+        ),
       )
     }
-    throw new Error('Tidak bisa menghubungi server Analisis AI. Periksa koneksimu lalu coba lagi.')
+    throw new Error(
+      aiText(
+        input.lang,
+        'Tidak bisa menghubungi server Analisis AI. Periksa koneksimu lalu coba lagi.',
+        'Could not reach the AI Analysis server. Check your connection and try again.',
+      ),
+    )
   } finally {
     clearTimeout(timer)
   }
@@ -277,11 +309,11 @@ export async function requestAiAnalysis(input: AiRequestInput): Promise<AiAnalys
     const message =
       data && typeof data === 'object' && 'error' in data
         ? String((data as { error: unknown }).error)
-        : 'Analisis AI gagal. Coba lagi nanti.'
+        : aiText(input.lang, 'Analisis AI gagal. Coba lagi nanti.', 'The AI analysis failed. Please try again later.')
     throw aiHttpError(message, response.status)
   }
 
-  return validateAiAnalysis(data, input.perbaikan?.length ?? 0)
+  return validateAiAnalysis(data, input.perbaikan?.length ?? 0, input.lang)
 }
 
 export interface AiStreamHandlers {
@@ -314,10 +346,20 @@ export async function requestAiAnalysisStreaming(
     } catch {
       if (controller.signal.aborted) {
         throw new Error(
-          'Analisis AI terlalu lama tanpa jawaban. Coba lagi — tokenmu tidak terpakai bila analisis gagal.',
+          aiText(
+            input.lang,
+            'Analisis AI terlalu lama tanpa jawaban. Coba lagi — tokenmu tidak terpakai bila analisis gagal.',
+            'The AI analysis took too long to respond. Please try again — your token is not used when an analysis fails.',
+          ),
         )
       }
-      throw new Error('Tidak bisa menghubungi server Analisis AI. Periksa koneksimu lalu coba lagi.')
+      throw new Error(
+        aiText(
+          input.lang,
+          'Tidak bisa menghubungi server Analisis AI. Periksa koneksimu lalu coba lagi.',
+          'Could not reach the AI Analysis server. Check your connection and try again.',
+        ),
+      )
     }
 
     if (!response.ok) {
@@ -330,12 +372,18 @@ export async function requestAiAnalysisStreaming(
       const message =
         data && typeof data === 'object' && 'error' in data
           ? String((data as { error: unknown }).error)
-          : 'Analisis AI gagal. Coba lagi nanti.'
+          : aiText(input.lang, 'Analisis AI gagal. Coba lagi nanti.', 'The AI analysis failed. Please try again later.')
       throw aiHttpError(message, response.status)
     }
 
     if (!response.body) {
-      throw new Error('Browser tidak mendukung penerimaan aliran data. Coba browser lain.')
+      throw new Error(
+        aiText(
+          input.lang,
+          'Browser tidak mendukung penerimaan aliran data. Coba browser lain.',
+          'Your browser does not support data streaming. Try another browser.',
+        ),
+      )
     }
 
     const reader = response.body.getReader()
@@ -362,7 +410,9 @@ export async function requestAiAnalysisStreaming(
         hasResult = true
       } else if (event.type === 'error') {
         streamError = new Error(
-          typeof event.error === 'string' ? event.error : 'Analisis AI gagal. Coba lagi nanti.',
+          typeof event.error === 'string'
+            ? event.error
+            : aiText(input.lang, 'Analisis AI gagal. Coba lagi nanti.', 'The AI analysis failed. Please try again later.'),
         )
       }
     }
@@ -382,20 +432,36 @@ export async function requestAiAnalysisStreaming(
     } catch {
       if (controller.signal.aborted) {
         throw new Error(
-          'Analisis AI terlalu lama tanpa jawaban. Coba lagi — tokenmu tidak terpakai bila analisis gagal.',
+          aiText(
+            input.lang,
+            'Analisis AI terlalu lama tanpa jawaban. Coba lagi — tokenmu tidak terpakai bila analisis gagal.',
+            'The AI analysis took too long to respond. Please try again — your token is not used when an analysis fails.',
+          ),
         )
       }
-      throw new Error('Aliran analisis AI terputus di tengah jalan. Coba lagi.')
+      throw new Error(
+        aiText(
+          input.lang,
+          'Aliran analisis AI terputus di tengah jalan. Coba lagi.',
+          'The AI analysis stream was interrupted. Please try again.',
+        ),
+      )
     }
     if (buffer.trim()) handleLine(buffer)
 
     if (streamError) throw streamError
     if (!hasResult) {
-      throw new Error('Aliran analisis AI terputus sebelum hasil diterima. Coba lagi.')
+      throw new Error(
+        aiText(
+          input.lang,
+          'Aliran analisis AI terputus sebelum hasil diterima. Coba lagi.',
+          'The AI analysis stream ended before the result arrived. Please try again.',
+        ),
+      )
     }
     // Hasil aliran tetap divalidasi bentuknya sebelum dianggap sukses —
     // event "result" berisi sampah/kosong tidak boleh memotong token.
-    return validateAiAnalysis(resultData, input.perbaikan?.length ?? 0)
+    return validateAiAnalysis(resultData, input.perbaikan?.length ?? 0, input.lang)
   } finally {
     clearTimeout(timer)
   }
@@ -494,9 +560,6 @@ export const defaultAiTransport: AiTransport = {
   },
 }
 
-const INCOMPLETE_BATCH_MESSAGE =
-  'Jawaban AI tidak lengkap atau kosong. Coba lagi — tokenmu tidak terpakai bila analisis gagal.'
-
 // Jalankan satu Analisis AI penuh: inti (streaming, cadangan
 // non-streaming) lalu batch perbaikan paralel (konkurensi terbatas)
 // sampai semua pemeriksaan gagal terliput. Melempar Error berpesan
@@ -555,7 +618,7 @@ export async function runAiAnalysis(
         if (batch.every((c) => covered.has(c.id))) {
           batchFixes = fixes
         } else {
-          lastError = new Error(INCOMPLETE_BATCH_MESSAGE)
+          lastError = new Error(invalidResultMessage(input.lang))
         }
       } catch (err) {
         if (!isRetryableAiError(err)) throw err
@@ -563,7 +626,7 @@ export async function runAiAnalysis(
       }
     }
     if (batchFixes === null) {
-      throw lastError instanceof Error ? lastError : new Error(INCOMPLETE_BATCH_MESSAGE)
+      throw lastError instanceof Error ? lastError : new Error(invalidResultMessage(input.lang))
     }
     perBatch[index] = batchFixes
     completedBatches += 1
@@ -603,5 +666,5 @@ export async function runAiAnalysis(
   const merged = mergeAiFixes(checks, collected)
   // Gerbang terakhir: gabungan akhir tetap divalidasi bentuknya secara
   // penuh sebelum dinyatakan sukses — hasil parsial tidak lolos.
-  return validateAiAnalysis({ ...core, perbaikanLengkap: merged }, checks.length)
+  return validateAiAnalysis({ ...core, perbaikanLengkap: merged }, checks.length, input.lang)
 }

@@ -461,11 +461,14 @@ export function getCheckExample(checkId: string, lang: Lang = 'id'): CheckExampl
 export function buildSummaryTemplate(targetRole: string, lang: Lang = 'id'): string {
   const role = targetRole.trim()
   if (lang === 'en') {
-    const roleText = role ? role : '[the position you are applying for]'
+    // Posisi kosong: placeholder utuh menggantikan seluruh frasa
+    // "a … position" — versi lama menghasilkan "a [the position you
+    // are applying for] position" yang janggal (audit 2026-11-29).
+    const roleText = role ? `a ${role} position` : '[the position you are applying for]'
     return (
       `[Your profession or field of study] with [X years] of experience in [your main field]. ` +
       `Skilled in [skill 1], [skill 2], and [skill 3], with a track record that includes [your strongest achievement — use numbers where you can]. ` +
-      `Currently seeking a ${roleText} position where I can contribute to [the kind of company or team you want to join].`
+      `Currently seeking ${roleText} where I can contribute to [the kind of company or team you want to join].`
     )
   }
   const roleText = role ? role : '[posisi yang dilamar]'
@@ -590,7 +593,7 @@ export const ROLE_SKILLS: RoleSkills[] = [
   {
     id: 'operator-produksi',
     label: 'Operator Produksi',
-    keywords: ['operator produksi', 'operator mesin', 'produksi', 'pabrik', 'quality control', 'qc inspector'],
+    keywords: ['operator produksi', 'operator mesin', 'produksi', 'pabrik'],
     skills: [
       'Pengoperasian Mesin Produksi', 'K3 (Keselamatan Kerja)', 'Quality Control', 'Kerja Shift', '5S',
       'Membaca Instruksi Kerja', 'Ketelitian', 'Kerja Tim', 'Target Produksi', 'Microsoft Excel',
@@ -653,7 +656,7 @@ export const ROLE_SKILLS: RoleSkills[] = [
   {
     id: 'content-creator',
     label: 'Content Creator / Sosial Media',
-    keywords: ['content creator', 'kreator konten', 'social media specialist', 'sosial media', 'influencer', 'videografer', 'video editor', 'editor video'],
+    keywords: ['content creator', 'kreator konten', 'content writer', 'penulis konten', 'social media specialist', 'sosial media', 'influencer', 'videografer', 'video editor', 'editor video'],
     skills: [
       'Videografi', 'Editing Video', 'Copywriting', 'Fotografi', 'TikTok',
       'Instagram Reels', 'Content Planning', 'Canva', 'Analisis Insight', 'SEO Media Sosial',
@@ -829,7 +832,7 @@ export const SKILL_DISPLAY_EN: Record<string, string> = {
   'Microsoft PowerPoint': 'Microsoft PowerPoint',
   'Microsoft Word': 'Microsoft Word',
   'MongoDB': 'MongoDB',
-  'Negosiasi': 'Negosiasi',
+  'Negosiasi': 'Negotiation',
   'Node.js': 'Node.js',
   'Node.js & Express': 'Node.js & Express',
   'Patroli Keamanan': 'Security Patrols',

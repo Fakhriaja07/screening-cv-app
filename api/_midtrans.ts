@@ -125,9 +125,20 @@ export function makeRateLimiter(max: number, windowMs: number): (ip: string) => 
 }
 
 export function clientIp(req: MidtransApiRequest): string {
+  // Disamakan dengan analyze-ai (audit 2026-11-29): versi lama
+  // memercayai entri PERTAMA x-forwarded-for — entri yang paling
+  // mudah dipalsukan pemanggil. Utamakan x-real-ip (diisi platform
+  // dari koneksi sebenarnya), lalu entri TERAKHIR x-forwarded-for,
+  // lalu alamat socket.
+  const realIp = req.headers['x-real-ip']
+  const real = Array.isArray(realIp) ? realIp[0] : realIp
+  if (real && real.trim()) return real.trim()
   const forwarded = req.headers['x-forwarded-for']
   const first = Array.isArray(forwarded) ? forwarded[0] : forwarded
-  if (first) return first.split(',')[0].trim()
+  if (first) {
+    const parts = first.split(',').map((p) => p.trim()).filter(Boolean)
+    if (parts.length > 0) return parts[parts.length - 1]
+  }
   return req.socket?.remoteAddress ?? 'unknown'
 }
 

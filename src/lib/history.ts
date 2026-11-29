@@ -136,6 +136,26 @@ export function saveHistory(
   }
 }
 
+// Label verdict disimpan dalam bahasa saat analisis berjalan.
+// Agar entri lama tetap tampil dalam bahasa antarmuka yang aktif,
+// keempat label yang dikenal dipetakan dua arah saat render (pola
+// yang sama seperti nama aspek kanonik di bawah) — label tak dikenal
+// dikembalikan apa adanya (audit 2026-11-29).
+const VERDICT_LABEL_PAIRS: [string, string][] = [
+  ['Sangat Siap Dilamar', 'Ready to Apply'],
+  ['Sudah Bagus', 'Looking Good'],
+  ['Perlu Perbaikan', 'Needs Improvement'],
+  ['Perlu Dirombak Dulu', 'Needs a Major Rework'],
+]
+
+export function historyVerdictLabel(label: string, lang: Lang): string {
+  for (const [id, en] of VERDICT_LABEL_PAIRS) {
+    if (label === id) return lang === 'en' ? en : id
+    if (label === en) return lang === 'en' ? en : id
+  }
+  return label
+}
+
 export function entryFromResult(
   result: AnalysisResult,
   role: string,

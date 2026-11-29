@@ -25,7 +25,12 @@
 
 import type { StorageLike } from './history'
 import type { Lang } from './lang'
-import { TOKEN_CODE_HASHES } from './tokenCodes'
+// Ekstensi .js WAJIB di sini: modul ini tertarik ke rantai serverless
+// (api/create-transaction.ts & check-transaction.ts mengimpor
+// payment.js), dan impor nilai tanpa ekstensi pernah membuat endpoint
+// Vercel gagal muat total (FUNCTION_INVOCATION_FAILED, audit
+// 2026-11-29). Impor tipe di atas terhapus saat kompilasi, jadi aman.
+import { TOKEN_CODE_HASHES } from './tokenCodes.js'
 
 // Harga satu Analisis AI dalam Rupiah. Satu konstanta tunggal agar mudah
 // diganti bila harga berubah.
@@ -45,7 +50,10 @@ export const ADMIN_CONTACT_URL = 'https://wa.me/62895613048006'
 // admin belum diisi.
 export function adminContactHref(code?: number | null, lang: Lang = 'id'): string {
   if (!ADMIN_CONTACT_URL) return ''
-  const validCode = typeof code === 'number' && Number.isFinite(code) ? code : null
+  // Rentang kode unik divalidasi dengan penjaga yang sama seperti
+  // kode pending (audit 2026-11-29): nilai di luar 1–99 — mis. 150 —
+  // sebelumnya menghasilkan nominal WhatsApp di luar skema.
+  const validCode = typeof code === 'number' && isValidCode(code) ? code : null
   const text =
     lang === 'en'
       ? validCode !== null

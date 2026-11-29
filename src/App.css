@@ -149,7 +149,8 @@ img {
   font-weight: 700;
   letter-spacing: 0.4px;
   padding: 5px 11px;
-  min-height: 32px;
+  /* Target sentuh minimum 44px (audit 2026-11-29; sebelumnya 32px). */
+  min-height: 44px;
   border-radius: 999px;
   cursor: pointer;
 }
@@ -715,7 +716,8 @@ img {
   font-size: 16px;
   color: var(--ink);
   outline: none;
-  min-height: 38px;
+  /* Target sentuh minimum 44px (audit 2026-11-29; sebelumnya 38px). */
+  min-height: 44px;
 }
 .role-box .combo-toggle {
   position: static;
@@ -744,6 +746,7 @@ img {
   overflow-wrap: anywhere;
 }
 .role-chip-x {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -759,6 +762,13 @@ img {
   line-height: 1;
   cursor: pointer;
   padding: 0;
+}
+/* Area sentuh diperluas ke 44px tanpa mengubah tampilan chip
+   (audit 2026-11-29; tombol visualnya tetap 26px). */
+.role-chip-x::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
 }
 .role-chip-x:hover {
   background: var(--blue-200);

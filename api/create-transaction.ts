@@ -117,8 +117,10 @@ export default async function handler(
       `[create-transaction] Midtrans HTTP ${upstream.status}${messages ? `: ${messages}` : ''}`,
     )
     res.status(502).json({
+      // Detail upstream cukup di log server di atas — tidak dikirim
+      // ke peramban (pola yang sama seperti analyze-ai, audit
+      // 2026-11-29).
       error: 'Midtrans menolak pembuatan transaksi. Coba lagi nanti.',
-      detail: `Midtrans HTTP ${upstream.status}${messages ? `: ${messages}` : ''}`,
     })
     return
   }

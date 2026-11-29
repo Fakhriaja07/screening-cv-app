@@ -78,7 +78,7 @@ export function buildReportText(result: AnalysisResult, opts: ReportOptions = {}
 
   const ai = opts.ai
   if (ai) {
-    lines.push('', 'ANALISIS AI:')
+    lines.push('', en ? 'AI ANALYSIS:' : 'ANALISIS AI:')
     if (ai.ringkasan) lines.push('', `${en ? 'Summary' : 'Ringkasan'}: ${ai.ringkasan}`)
     if (ai.penilaianPosisi) lines.push('', `${en ? 'Position Assessment' : 'Penilaian Posisi'}: ${ai.penilaianPosisi}`)
     if (ai.saranPenulisanUlang.length > 0) {

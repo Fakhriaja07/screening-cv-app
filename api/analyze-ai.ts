@@ -1105,9 +1105,52 @@ class ThinkSplitter {
   }
 }
 
+// Katalog pesan galat ke klien, dwibahasa menurut bahasa ANTARMUKA
+// pengirim (bidang lang pada body; audit 2026-11-29 — sebelumnya
+// semua pesan selalu Bahasa Indonesia). Bahasa hasil analisis adalah
+// urusan terpisah (mengikuti bahasa CV). Pesan keyRejected &
+// keyMissing SENGAJA generik: nama variabel lingkungan adalah detail
+// internal server yang tidak perlu sampai ke pengunjung.
+type UiLang = 'id' | 'en'
+const API_ERRORS = {
+  timeout: {
+    id: 'Layanan AI terlalu lama merespons. Coba lagi — hasil analisis standar tetap bisa dipakai.',
+    en: 'The AI service is taking too long to respond. Please try again — your standard analysis results still work.',
+  },
+  unreachable: {
+    id: 'Layanan AI sedang tidak bisa dihubungi. Coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+    en: 'The AI service cannot be reached right now. Please try again later — your standard analysis results still work.',
+  },
+  upstreamRateLimit: {
+    id: 'Layanan AI sedang dibatasi (rate limit) atau kuota gratis sedang penuh, coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+    en: 'The AI service is rate-limited or the free quota is full. Please try again later — your standard analysis results still work.',
+  },
+  keyRejected: {
+    id: 'Konfigurasi layanan AI di server belum benar. Coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+    en: 'The AI service is not configured correctly on the server. Please try again later — your standard analysis results still work.',
+  },
+  credit: {
+    id: 'Kredit OpenRouter tidak cukup untuk menjalankan analisis AI. Isi kredit atau periksa batas pemakaian akun OpenRouter — hasil analisis standar tetap bisa dipakai.',
+    en: 'There is not enough OpenRouter credit to run the AI analysis. Top up the credit or check the OpenRouter account usage limits — your standard analysis results still work.',
+  },
+  upstreamGeneric: {
+    id: 'Layanan AI mengembalikan kesalahan. Coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+    en: 'The AI service returned an error. Please try again later — your standard analysis results still work.',
+  },
+  unparseable: {
+    id: 'Jawaban AI tidak bisa dibaca. Coba lagi — hasil analisis standar tetap bisa dipakai.',
+    en: 'The AI response could not be read. Please try again — your standard analysis results still work.',
+  },
+} as const
+type ApiErrorKey = keyof typeof API_ERRORS
+function apiErr(uiLang: UiLang, key: ApiErrorKey): string {
+  return API_ERRORS[key][uiLang]
+}
+
 interface StreamOptions {
   apiKey: string
   model: string
+  uiLang: UiLang
   // Prompt sudah disusun pemanggil sesuai mode panggilan (core/fixes/
   // full) — jalur aliran hanya meneruskannya ke upstream.
   promptText: string
@@ -1126,7 +1169,7 @@ interface StreamOptions {
 // fungsi ini hanya dipanggil setelah validasi lolos dan aliran adalah
 // satu-satunya keluaran yang tersisa untuk kegagalan di tengah proses.
 async function streamAnalysis(res: AiResponse, opts: StreamOptions): Promise<void> {
-  const { apiKey, model, promptText, systemPrompt, requestedFixIds, mode } = opts
+  const { apiKey, model, promptText, systemPrompt, requestedFixIds, mode, uiLang } = opts
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), STREAM_TIMEOUT_MS)
 
@@ -1230,12 +1273,12 @@ async function streamAnalysis(res: AiResponse, opts: StreamOptions): Promise<voi
     if (err instanceof UpstreamTimeoutError) {
       console.error(`[analyze-ai] (stream) Timeout ${STREAM_TIMEOUT_MS / 1000} detik menunggu OpenRouter`)
       res.status(502).json({
-        error: 'Layanan AI terlalu lama merespons. Coba lagi — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'timeout'),
       })
       return
     }
     res.status(502).json({
-      error: 'Layanan AI sedang tidak bisa dihubungi. Coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+      error: apiErr(uiLang, 'unreachable'),
     })
     return
   }
@@ -1247,24 +1290,24 @@ async function streamAnalysis(res: AiResponse, opts: StreamOptions): Promise<voi
     console.error(`[analyze-ai] (stream) ${detail}`)
     if (aiResponse.status === 429) {
       res.status(429).json({
-        error: 'Layanan AI sedang dibatasi (rate limit) atau kuota gratis sedang penuh, coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'upstreamRateLimit'),
       })
       return
     }
     if (aiResponse.status === 401 || aiResponse.status === 403) {
       res.status(502).json({
-        error: 'API key OpenRouter ditolak. Periksa konfigurasi OPENROUTER_API_KEY di server — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'keyRejected'),
       })
       return
     }
     if (aiResponse.status === 402) {
       res.status(502).json({
-        error: 'Kredit OpenRouter tidak cukup untuk menjalankan analisis AI. Isi kredit atau periksa batas pemakaian akun OpenRouter — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'credit'),
       })
       return
     }
     res.status(502).json({
-      error: 'Layanan AI mengembalikan kesalahan. Coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+      error: apiErr(uiLang, 'upstreamGeneric'),
     })
     return
   }
@@ -1274,7 +1317,7 @@ async function streamAnalysis(res: AiResponse, opts: StreamOptions): Promise<voi
     clearTimeout(timer)
     console.error('[analyze-ai] (stream) OpenRouter tidak mengirim aliran data (stream kosong)')
     res.status(502).json({
-      error: 'Layanan AI mengembalikan kesalahan. Coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+      error: apiErr(uiLang, 'upstreamGeneric'),
     })
     return
   }
@@ -1339,7 +1382,7 @@ async function streamAnalysis(res: AiResponse, opts: StreamOptions): Promise<voi
           const errObj = chunkJson.error as Record<string, unknown>
           const msg = asString(errObj.message).slice(0, 300)
           streamError = {
-            error: 'Layanan AI mengembalikan kesalahan. Coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+            error: apiErr(uiLang, 'upstreamGeneric'),
             detail: `OpenRouter${msg ? `: ${msg}` : ''}`,
           }
           upstreamDone = true
@@ -1373,12 +1416,12 @@ async function streamAnalysis(res: AiResponse, opts: StreamOptions): Promise<voi
   } catch (err) {
     if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
       streamError = {
-        error: 'Layanan AI terlalu lama merespons. Coba lagi — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'timeout'),
         detail: `Timeout ${STREAM_TIMEOUT_MS / 1000} detik menunggu OpenRouter (streaming)`,
       }
     } else if (!streamError) {
       streamError = {
-        error: 'Layanan AI sedang tidak bisa dihubungi. Coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'unreachable'),
         detail: 'Aliran data dari OpenRouter terputus di tengah proses.',
       }
     }
@@ -1405,19 +1448,18 @@ async function streamAnalysis(res: AiResponse, opts: StreamOptions): Promise<voi
     send({ type: 'result', data: shapeResultForMode(result, mode) })
   } else {
     const rawText = contentAll || reasoningAll
-    const snippet = rawText.slice(0, 200)
-    // Diagnostik parse hanya untuk log server — TIDAK dikirim ke klien
-    // (audit 2026-11-24: frontend tidak pernah membacanya, dan cuplikan
-    // jawaban diturunkan dari CV pemanggil sehingga tidak perlu keluar
-    // lewat jalur error).
+    // Diagnostik parse hanya untuk log server — dan TANPA isi jawaban:
+    // jawaban model mengutip CV pengguna, dan halaman privasi
+    // menjanjikan teks CV tidak disimpan di log, jadi yang dicatat
+    // hanya finish_reason + panjang (audit 2026-11-29; sebelumnya 200
+    // karakter pertama jawaban ikut tertulis di log Vercel).
     console.error(
       `[analyze-ai] (stream) Jawaban model tidak terparse ` +
-        `(finish_reason=${finishReason || 'tidak tersedia'}; panjang=${rawText.length}; ` +
-        `cuplikan: ${snippet ? `"${snippet}"` : '(kosong)'})`,
+        `(finish_reason=${finishReason || 'tidak tersedia'}; panjang=${rawText.length})`,
     )
     send({
       type: 'error',
-      error: 'Jawaban AI tidak bisa dibaca. Coba lagi — hasil analisis standar tetap bisa dipakai.',
+      error: apiErr(uiLang, 'unparseable'),
     })
   }
   res.end?.()
@@ -1447,6 +1489,10 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
     return
   }
 
+  // Bahasa antarmuka pengirim (untuk pesan galat saja; bahasa hasil
+  // analisis tetap mengikuti bahasa CV). Klien lama tanpa bidang ini
+  // mendapat Bahasa Indonesia seperti sebelumnya.
+  const uiLang: UiLang = payload.lang === 'en' ? 'en' : 'id'
   const cvText = asString(payload.cvText).trim()
   const targetRole = asString(payload.targetRole).trim().slice(0, MAX_ROLE_CHARS)
   const jobDesc = asString(payload.jobDesc).trim()
@@ -1474,7 +1520,10 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
     mode === 'core' ? [] : mode === 'fixes' ? failedChecks.slice(0, FIX_BATCH_SIZE) : failedChecks
   if (mode === 'fixes' && effectiveChecks.length === 0) {
     res.status(400).json({
-      error: 'Mode perbaikan memerlukan daftar pemeriksaan yang gagal (bidang "perbaikan").',
+      error:
+        uiLang === 'en'
+          ? 'Fix mode requires a list of failed checks (the "perbaikan" field).'
+          : 'Mode perbaikan memerlukan daftar pemeriksaan yang gagal (bidang "perbaikan").',
     })
     return
   }
@@ -1497,19 +1546,28 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
 
   if (cvText.length < MIN_CV_CHARS) {
     res.status(400).json({
-      error: `Teks CV terlalu pendek (minimal ${MIN_CV_CHARS} karakter). Upload atau tempel CV yang lengkap dulu.`,
+      error:
+        uiLang === 'en'
+          ? `Your CV text is too short (minimum ${MIN_CV_CHARS} characters). Upload or paste a complete CV first.`
+          : `Teks CV terlalu pendek (minimal ${MIN_CV_CHARS} karakter). Upload atau tempel CV yang lengkap dulu.`,
     })
     return
   }
   if (cvText.length > MAX_CV_CHARS) {
     res.status(400).json({
-      error: `Teks CV terlalu panjang (maksimal ${MAX_CV_CHARS.toLocaleString('id-ID')} karakter). Persingkat dulu, misalnya hanya bagian utama CV.`,
+      error:
+        uiLang === 'en'
+          ? `Your CV text is too long (maximum ${MAX_CV_CHARS.toLocaleString('en-US')} characters). Shorten it first, for example to the main sections of your CV.`
+          : `Teks CV terlalu panjang (maksimal ${MAX_CV_CHARS.toLocaleString('id-ID')} karakter). Persingkat dulu, misalnya hanya bagian utama CV.`,
     })
     return
   }
   if (jobDesc.length > MAX_JOBDESC_CHARS) {
     res.status(400).json({
-      error: `Deskripsi lowongan terlalu panjang (maksimal ${MAX_JOBDESC_CHARS.toLocaleString('id-ID')} karakter). Persingkat dulu.`,
+      error:
+        uiLang === 'en'
+          ? `The job description is too long (maximum ${MAX_JOBDESC_CHARS.toLocaleString('en-US')} characters). Shorten it first.`
+          : `Deskripsi lowongan terlalu panjang (maksimal ${MAX_JOBDESC_CHARS.toLocaleString('id-ID')} karakter). Persingkat dulu.`,
     })
     return
   }
@@ -1521,7 +1579,10 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
   // benar-benar memanggil upstream yang dihitung.
   if (isRateLimited(clientIp(req))) {
     res.status(429).json({
-      error: 'Terlalu banyak permintaan analisis AI dari koneksimu. Tunggu beberapa menit lalu coba lagi.',
+      error:
+        uiLang === 'en'
+          ? 'Too many AI analysis requests from your connection. Wait a few minutes and try again.'
+          : 'Terlalu banyak permintaan analisis AI dari koneksimu. Tunggu beberapa menit lalu coba lagi.',
     })
     return
   }
@@ -1529,7 +1590,12 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
   const apiKey = process.env.OPENROUTER_API_KEY
   if (!apiKey) {
     res.status(500).json({
-      error: 'Fitur Analisis AI belum aktif: OPENROUTER_API_KEY belum terpasang di server.',
+      // Generik di sisi klien (nama variabel lingkungan adalah detail
+      // internal); penyebab pastinya urusan log server/pemilik situs.
+      error:
+        uiLang === 'en'
+          ? 'The AI Analysis feature is not active on the server yet.'
+          : 'Fitur Analisis AI belum aktif di server.',
     })
     return
   }
@@ -1540,7 +1606,7 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
   // rate limit, dan pemeriksaan key di atas sudah berjalan sama seperti
   // mode biasa — error sebelum aliran dimulai dibalas JSON biasa.
   if (payload.stream === true) {
-    await streamAnalysis(res, { apiKey, model, promptText, systemPrompt, requestedFixIds, mode })
+    await streamAnalysis(res, { apiKey, model, promptText, systemPrompt, requestedFixIds, mode, uiLang })
     return
   }
 
@@ -1654,12 +1720,12 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
     if (err instanceof UpstreamTimeoutError) {
       console.error(`[analyze-ai] Timeout ${upstreamTimeoutMs / 1000} detik menunggu OpenRouter`)
       res.status(502).json({
-        error: 'Layanan AI terlalu lama merespons. Coba lagi — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'timeout'),
       })
       return
     }
     res.status(502).json({
-      error: 'Layanan AI sedang tidak bisa dihubungi. Coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+      error: apiErr(uiLang, 'unreachable'),
     })
     return
   }
@@ -1674,24 +1740,24 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
 
     if (aiResponse.status === 429) {
       res.status(429).json({
-        error: 'Layanan AI sedang dibatasi (rate limit) atau kuota gratis sedang penuh, coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'upstreamRateLimit'),
       })
       return
     }
     if (aiResponse.status === 401 || aiResponse.status === 403) {
       res.status(502).json({
-        error: 'API key OpenRouter ditolak. Periksa konfigurasi OPENROUTER_API_KEY di server — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'keyRejected'),
       })
       return
     }
     if (aiResponse.status === 402) {
       res.status(502).json({
-        error: 'Kredit OpenRouter tidak cukup untuk menjalankan analisis AI. Isi kredit atau periksa batas pemakaian akun OpenRouter — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'credit'),
       })
       return
     }
     res.status(502).json({
-      error: 'Layanan AI mengembalikan kesalahan. Coba lagi nanti — hasil analisis standar tetap bisa dipakai.',
+      error: apiErr(uiLang, 'upstreamGeneric'),
     })
     return
   }
@@ -1711,7 +1777,7 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
     if (err instanceof UpstreamTimeoutError) {
       console.error(`[analyze-ai] Timeout ${upstreamTimeoutMs / 1000} detik membaca body OpenRouter`)
       res.status(502).json({
-        error: 'Layanan AI terlalu lama merespons. Coba lagi — hasil analisis standar tetap bisa dipakai.',
+        error: apiErr(uiLang, 'timeout'),
       })
       return
     }
@@ -1720,16 +1786,16 @@ export default async function handler(req: AiRequest, res: AiResponse): Promise<
 
   const parsed = parseAiResponse(data, requestedFixIds)
   if (!parsed.result) {
-    // Diagnostik parse hanya di log server: finish_reason, panjang teks
-    // mentah, dan cuplikan awal JAWABAN model (bukan input CV mentah).
-    const snippet = parsed.rawText.slice(0, 200)
+    // Diagnostik parse hanya di log server dan TANPA isi jawaban:
+    // jawaban model mengutip CV pengguna, dan halaman privasi
+    // menjanjikan teks CV tidak disimpan di log — yang dicatat hanya
+    // finish_reason + panjang teks (audit 2026-11-29).
     console.error(
       `[analyze-ai] Jawaban model tidak terparse ` +
-        `(finish_reason=${parsed.finishReason || 'tidak tersedia'}; panjang=${parsed.rawText.length}; ` +
-        `cuplikan: ${snippet ? `"${snippet}"` : '(kosong)'})`,
+        `(finish_reason=${parsed.finishReason || 'tidak tersedia'}; panjang=${parsed.rawText.length})`,
     )
     res.status(502).json({
-      error: 'Jawaban AI tidak bisa dibaca. Coba lagi — hasil analisis standar tetap bisa dipakai.',
+      error: apiErr(uiLang, 'unparseable'),
     })
     return
   }

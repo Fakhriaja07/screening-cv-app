@@ -27,12 +27,17 @@
 // Daftar ini HANYA saran: teks bebas di luar daftar tetap sah dan dipakai
 // apa adanya oleh analisis (jalur posisi kustom di getRoleSkills).
 
-import { ROLE_SKILLS } from './examples'
+import { ROLE_SKILLS, ROLE_LABEL_EN } from './examples'
 import { JOB_GLOSSARY } from './jobGlossary'
+import type { Lang } from './lang'
 
 export interface RoleOption {
   /** Nama pekerjaan lengkap — persis string yang masuk ke kolom posisi. */
   value: string
+  /** Label tampilan bahasa Inggris (audit 2026-11-29) — HANYA untuk
+   *  ditampilkan & dicari di mode EN; nilai yang masuk ke kolom dan
+   *  dianalisis tetap `value` kanonis. */
+  labelEn?: string
   /** Singkatan glosarium untuk nama ini (boleh kosong). */
   abbrs: string[]
   /** Kata kunci kamus peran sumber label ini — alias pencarian
@@ -63,13 +68,15 @@ function normalizeAbbr(text: string): string {
 
 const byKey = new Map<string, RoleOption>()
 
-function addOption(value: string, abbr?: string, aliases?: string[]) {
+function addOption(value: string, abbr?: string, aliases?: string[], labelEn?: string) {
   const v = value.replace(/\s+/g, ' ').trim()
   if (!v) return
+  const en = labelEn?.replace(/\s+/g, ' ').trim()
   const key = normalizeName(v)
   const existing = byKey.get(key)
   if (existing) {
     if (abbr && !existing.abbrs.includes(abbr)) existing.abbrs.push(abbr)
+    if (en && !existing.labelEn) existing.labelEn = en
     for (const a of aliases ?? []) {
       if (!existing.aliases.some((x) => normalizeName(x) === normalizeName(a)))
         existing.aliases.push(a)
@@ -77,6 +84,7 @@ function addOption(value: string, abbr?: string, aliases?: string[]) {
   } else {
     byKey.set(key, {
       value: v,
+      ...(en ? { labelEn: en } : {}),
       abbrs: abbr ? [abbr] : [],
       aliases: aliases ? [...aliases] : [],
     })
@@ -84,10 +92,21 @@ function addOption(value: string, abbr?: string, aliases?: string[]) {
 }
 
 for (const role of ROLE_SKILLS) {
-  for (const part of role.label.split('/')) addOption(part, undefined, role.keywords)
+  // Label Inggris dipecah dengan cara yang sama; bagian ke-i label
+  // Inggris adalah padanan bagian ke-i label Indonesia (mis.
+  // "Administrasi / Admin Kantor" ↔ "Administration / Office Admin").
+  const enParts = (ROLE_LABEL_EN[role.id] ?? '').split('/')
+  role.label.split('/').forEach((part, i) => {
+    addOption(part, undefined, role.keywords, enParts[i])
+  })
 }
 for (const entry of JOB_GLOSSARY) {
-  addOption(entry.fullName, entry.abbr)
+  addOption(entry.fullName, entry.abbr, undefined, entry.fullNameEn)
+}
+
+/** Label pilihan menurut bahasa tampilan. */
+export function roleOptionLabel(opt: RoleOption, lang: Lang): string {
+  return lang === 'en' ? (opt.labelEn ?? opt.value) : opt.value
 }
 
 /** Semua pilihan pekerjaan, terurut alfabetis per nama lengkap. */
@@ -123,18 +142,34 @@ export function filterRoleOptions(query: string): RoleOption[] {
   for (const opt of ROLE_OPTIONS) {
     const name = normalizeName(opt.value)
     const nameSquash = squashName(opt.value)
+    // Nama Inggris ikut dicari (audit 2026-11-29): pengguna mode EN
+    // yang mengetik "cashier"/"accounting" menemukan pilihannya.
+    const nameEn = opt.labelEn ? normalizeName(opt.labelEn) : ''
+    const nameEnSquash = opt.labelEn ? squashName(opt.labelEn) : ''
     let tier = -1
     if (opt.abbrs.some((a) => normalizeAbbr(a) === qAbbr)) tier = 0
-    else if (name.startsWith(q) || (useSquash && nameSquash.startsWith(qSquash)))
+    else if (
+      name.startsWith(q) ||
+      nameEn.startsWith(q) ||
+      (useSquash && (nameSquash.startsWith(qSquash) || nameEnSquash.startsWith(qSquash)))
+    )
       tier = 1
     else if (
       qAbbr.length >= 2 &&
       opt.abbrs.some((a) => normalizeAbbr(a).startsWith(qAbbr))
     )
       tier = 2
-    else if (name.includes(q) || (useSquash && nameSquash.includes(qSquash)))
+    else if (
+      name.includes(q) ||
+      nameEn.includes(q) ||
+      (useSquash && (nameSquash.includes(qSquash) || nameEnSquash.includes(qSquash)))
+    )
       tier = 3
-    else if (q.split(' ').every((w) => name.includes(w))) tier = 4
+    else if (
+      q.split(' ').every((w) => name.includes(w)) ||
+      (nameEn !== '' && q.split(' ').every((w) => nameEn.includes(w)))
+    )
+      tier = 4
     else if (
       opt.aliases.some(
         (a) => normalizeName(a) === q || (useSquash && squashName(a) === qSquash),

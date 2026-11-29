@@ -7,6 +7,14 @@
 // ke server situs, dan serverlah yang memastikan ke Midtrans.
 
 import { snapJsUrlFor, type MidtransMode, type PaymentCheckState } from './midtrans'
+import type { Lang } from './lang'
+
+// Pesan galat dwibahasa (audit 2026-11-29). Jalur Midtrans sedang
+// dorman (mode off), tetapi pesannya tidak boleh bocor satu bahasa
+// bila jalur ini diaktifkan lagi.
+function payText(lang: Lang, id: string, en: string): string {
+  return lang === 'en' ? en : id
+}
 
 export interface PaymentConfig {
   mode: MidtransMode
@@ -46,7 +54,7 @@ export async function fetchPaymentConfig(): Promise<PaymentConfig> {
   }
 }
 
-export async function createSnapTransaction(): Promise<CreatedTransaction> {
+export async function createSnapTransaction(lang: Lang = 'id'): Promise<CreatedTransaction> {
   const res = await fetch('/api/create-transaction', { method: 'POST' })
   const data: unknown = await res.json().catch(() => null)
   const obj = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
@@ -54,7 +62,7 @@ export async function createSnapTransaction(): Promise<CreatedTransaction> {
     throw new Error(
       typeof obj.error === 'string'
         ? obj.error
-        : 'Gagal membuat transaksi pembayaran. Coba lagi nanti.',
+        : payText(lang, 'Gagal membuat transaksi pembayaran. Coba lagi nanti.', 'Failed to create the payment transaction. Please try again later.'),
     )
   }
   return {
@@ -64,7 +72,7 @@ export async function createSnapTransaction(): Promise<CreatedTransaction> {
   }
 }
 
-export async function checkSnapTransaction(orderId: string): Promise<TransactionCheck> {
+export async function checkSnapTransaction(orderId: string, lang: Lang = 'id'): Promise<TransactionCheck> {
   const res = await fetch(
     `/api/check-transaction?order_id=${encodeURIComponent(orderId)}`,
   )
@@ -72,7 +80,7 @@ export async function checkSnapTransaction(orderId: string): Promise<Transaction
   const obj = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
   if (!res.ok) {
     throw new Error(
-      typeof obj.error === 'string' ? obj.error : 'Gagal memeriksa status pembayaran.',
+      typeof obj.error === 'string' ? obj.error : payText(lang, 'Gagal memeriksa status pembayaran.', 'Failed to check the payment status.'),
     )
   }
   const state: PaymentCheckState =
@@ -108,6 +116,7 @@ let snapLoadedFor: string | null = null
 export function loadSnapJs(
   mode: Exclude<MidtransMode, 'off'>,
   clientKey: string,
+  lang: Lang = 'id',
 ): Promise<void> {
   const url = snapJsUrlFor(mode)
   if (snapGlobal() && snapLoadedFor === url) return Promise.resolve()
@@ -119,19 +128,19 @@ export function loadSnapJs(
     script.setAttribute('data-client-key', clientKey)
     script.onload = () => {
       if (snapGlobal()) resolve()
-      else reject(new Error('Snap JS termuat tapi tidak tersedia.'))
+      else reject(new Error(payText(lang, 'Snap JS termuat tapi tidak tersedia.', 'Snap JS loaded but is not available.')))
     }
     script.onerror = () => {
       snapLoadPromise = null
-      reject(new Error('Snap JS gagal dimuat. Periksa koneksimu lalu coba lagi.'))
+      reject(new Error(payText(lang, 'Snap JS gagal dimuat. Periksa koneksimu lalu coba lagi.', 'Snap JS failed to load. Check your connection and try again.')))
     }
     document.head.appendChild(script)
   })
   return snapLoadPromise
 }
 
-export function payWithSnap(token: string, callbacks: SnapCallbacks): void {
+export function payWithSnap(token: string, callbacks: SnapCallbacks, lang: Lang = 'id'): void {
   const snap = snapGlobal()
-  if (!snap) throw new Error('Snap JS belum termuat.')
+  if (!snap) throw new Error(payText(lang, 'Snap JS belum termuat.', 'Snap JS has not loaded yet.'))
   snap.pay(token, callbacks)
 }

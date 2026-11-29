@@ -16,6 +16,7 @@ import {
   entryRoles,
   formatHistoryDate,
   historyRoleLabel,
+  historyVerdictLabel,
   historyRoleSetsMatch,
   loadHistory,
   scoreDelta,
@@ -62,7 +63,7 @@ import {
   buildPersonalExamples,
   type PersonalExample,
 } from './lib/personalExamples'
-import { filterRoleOptions, type RoleOption } from './lib/roleOptions'
+import { filterRoleOptions, roleOptionLabel, type RoleOption } from './lib/roleOptions'
 import { SAMPLE_CV } from './lib/sampleCv'
 import type { Lang } from './lib/lang'
 import { DEMO_WEAK_CV } from './lib/demoCv'
@@ -195,6 +196,8 @@ const UI_TEXT = {
     aiRerun: 'Analisis Ulang dengan AI',
     aiRun: 'Analisis dengan AI',
     aiMinHint: 'Teks CV minimal 50 karakter untuk analisis AI.',
+    aiTokenUsedElsewhere:
+      'Token terakhirmu terpakai oleh analisis di tab lain yang selesai lebih dulu, jadi hasil ini tidak ditampilkan.',
     reportHint:
       'Laporan langsung terunduh sebagai berkas PDF — mencakup skor standar dan hasil Analisis AI.',
     thinkingTitle: 'Proses Berpikir AI',
@@ -345,6 +348,8 @@ const UI_TEXT = {
     aiRerun: 'Run AI Analysis Again',
     aiRun: 'Analyze with AI',
     aiMinHint: 'Your CV text needs at least 50 characters for AI analysis.',
+    aiTokenUsedElsewhere:
+      'Your last token was used by an analysis in another tab that finished first, so this result is not shown.',
     reportHint:
       'The report downloads straight away as a PDF file — it covers the standard score and the AI Analysis results.',
     thinkingTitle: 'AI Thinking Process',
@@ -371,7 +376,10 @@ const UI_TEXT = {
     processing: 'Processing…',
     autoPayBtn: 'Pay Automatically via QRIS',
     privacyLink: 'Privacy Policy',
-    termsLink: 'Terms & Conditions',
+    // Halaman syarat masih berbahasa Indonesia — labelnya mengakuinya
+    // dengan jujur (audit 2026-11-29), seperti pasangan privasi yang
+    // memang sudah dwibahasa.
+    termsLink: 'Terms & Conditions (in Indonesian)',
     articleLink: 'Article: Common Fresh Graduate CV Mistakes',
   },
 } as const
@@ -853,7 +861,7 @@ function RoleMultiCombobox({
                 }}
                 onMouseEnter={() => setHighlight(i)}
               >
-                <span className="combo-name">{opt.value}</span>
+                <span className="combo-name">{roleOptionLabel(opt, lang)}</span>
                 {opt.abbrs.length > 0 && (
                   <span className="combo-abbr">{opt.abbrs.join(' · ')}</span>
                 )}
@@ -925,6 +933,11 @@ export default function App() {
   const [fileText, setFileText] = useState('')
   const [error, setError] = useState('')
   const [loadingFile, setLoadingFile] = useState(false)
+  // Nomor urut pembacaan berkas: dua pembacaan yang berjalan bersamaan
+  // (dropzone diklik lagi saat membaca) selesai menurut kecepatan
+  // parser, bukan urutan pilihan pengguna — hasil yang basi dibuang
+  // (audit 2026-11-29).
+  const fileReadSeq = useRef(0)
   const [dragging, setDragging] = useState(false)
   const [aiConsent, setAiConsent] = useState(false)
   const [aiLoading, setAiLoading] = useState(false)
@@ -1037,6 +1050,7 @@ export default function App() {
   }, [])
 
   async function handleFile(file: File) {
+    const seq = ++fileReadSeq.current
     setError('')
     setLoadingFile(true)
     try {
@@ -1045,7 +1059,8 @@ export default function App() {
       // seperti chunk jsPDF — agar bundle awal tetap ringan untuk HP
       // kelas bawah (ulasan eksternal 2026-11-28).
       const { extractTextFromFile } = await import('./lib/readFile')
-      const text = await extractTextFromFile(file)
+      const text = await extractTextFromFile(file, lang)
+      if (seq !== fileReadSeq.current) return // digantikan pembacaan yang lebih baru
       if (!text.trim()) {
         setError(
           lang === 'en'
@@ -1058,9 +1073,10 @@ export default function App() {
         setFileText(text)
       }
     } catch (e) {
+      if (seq !== fileReadSeq.current) return // digantikan pembacaan yang lebih baru
       setError(e instanceof Error ? e.message : lang === 'en' ? 'Could not read the file.' : 'Gagal membaca file.')
     } finally {
-      setLoadingFile(false)
+      if (seq === fileReadSeq.current) setLoadingFile(false)
     }
   }
 
@@ -1152,7 +1168,15 @@ export default function App() {
     if (redeemBusy || redeemFails >= 5) return
     setRedeemBusy(true)
     try {
-      const res = await redeemTokenCode(redeemInput)
+      // Serialkan penukaran antar-tab lewat Web Locks bila tersedia
+      // (audit 2026-11-29): baca-ubah-tulis penanda kode terpakai di
+      // payment.ts berjalan sinkron, tetapi kunci ini memastikan dua
+      // tab tidak menukarkan kode yang sama pada saat yang bersamaan.
+      // Peramban tanpa Web Locks jatuh ke jalur langsung seperti
+      // sebelumnya.
+      const runRedeem = () => redeemTokenCode(redeemInput)
+      const locks = (navigator as Navigator & { locks?: LockManager }).locks
+      const res = await (locks ? locks.request('screening-cv:redeem', runRedeem) : runRedeem())
       if (res.ok) {
         setAiCredits(res.balance)
         setRedeemInput('')
@@ -1195,7 +1219,7 @@ export default function App() {
         await new Promise((r) => setTimeout(r, 3000))
         let check: TransactionCheck
         try {
-          check = await checkSnapTransaction(orderId)
+          check = await checkSnapTransaction(orderId, lang)
         } catch {
           continue // Gangguan sesaat: lanjutkan polling sampai batas waktu.
         }
@@ -1252,8 +1276,8 @@ export default function App() {
     setAutoBusy(true)
     setAutoMsg(lang === 'en' ? 'Preparing your payment transaction…' : 'Menyiapkan transaksi pembayaran…')
     try {
-      const tx = await createSnapTransaction()
-      await loadSnapJs(mode, clientKey)
+      const tx = await createSnapTransaction(lang)
+      await loadSnapJs(mode, clientKey, lang)
       setAutoMsg(
         lang === 'en'
           ? 'The Midtrans payment window is open — complete your payment there.'
@@ -1289,7 +1313,7 @@ export default function App() {
             setAutoBusy(false)
           }
         },
-      })
+      }, lang)
     } catch (e) {
       setAutoMsg(
         e instanceof Error
@@ -1367,16 +1391,20 @@ export default function App() {
     // bila posisi kosong — permintaan terkirim tanpa konteks, persis
     // seperti sebelumnya.
     const konteksPosisi = buildAiRoleContexts(sourceText, sourceRoles)
-    const roleLabels = konteksPosisi.map((c) => c.posisi)
+    // Label TAMPILAN mengikuti bahasa antarmuka (audit 2026-11-29):
+    // konteks yang dikirim ke server tetap label kamus kanonis,
+    // tetapi chip "Disesuaikan untuk posisi: …" dan judul penilaian
+    // posisi tidak boleh berbahasa Indonesia di mode Inggris.
+    const roleLabels = sourceRoles.map((r) => getRoleSkills(r, lang).label)
     setAiStageRole(roleLabels.join(', '))
     const input = {
       cvText: sourceText,
       targetRole: sourceRole,
       jobDesc: sourceJobDesc,
+      lang,
       ...(perbaikan.length ? { perbaikan } : {}),
       ...(konteksPosisi.length ? { konteksPosisi } : {}),
     }
-    let succeeded = false
     try {
       // Orkestrasi multi-panggilan (2026-11-26): panggilan inti ringan
       // (streaming; cadangan non-streaming) lalu panggilan perbaikan
@@ -1398,10 +1426,23 @@ export default function App() {
       })
       // Pengguna menekan reset selagi analisis berjalan → hasil dibuang.
       if (!isStale()) {
-        setAiResult(data)
-        setAiRoleLabels(roleLabels)
-        setAiRunDone(true)
-        succeeded = true
+        // Token dipotong SEBELUM hasil dipasang ke UI (audit
+        // 2026-11-29): versi lama memasang hasil dulu dan memotong di
+        // finally, jadi dua tab bersaldo 1 yang selesai bersamaan
+        // sama-sama menampilkan hasil tetapi hanya satu yang membayar
+        // — analisis kedua gratis. Kini hasil hanya tampil bila
+        // pemotongan di tab ini berhasil; jaminan "token tidak
+        // terpotong bila analisis gagal" tidak berubah, karena
+        // pemotongan tetap hanya terjadi setelah inti + semua batch
+        // lolos validasi di dalam runAiAnalysis.
+        if (consumeCredit()) {
+          setAiCredits(getCredits())
+          setAiResult(data)
+          setAiRoleLabels(roleLabels)
+          setAiRunDone(true)
+        } else {
+          setAiError(t.aiTokenUsedElsewhere)
+        }
       }
     } catch (err) {
       if (!isStale()) {
@@ -1414,12 +1455,6 @@ export default function App() {
         )
       }
     } finally {
-      // Token hanya terpotong bila hasil berhasil diterima — tepat satu
-      // kali per analisis penuh, hanya setelah inti + semua batch
-      // perbaikan lolos validasi di dalam runAiAnalysis.
-      if (succeeded && consumeCredit()) {
-        setAiCredits(getCredits())
-      }
       setAiFixBatch(null)
       setAiLoading(false)
     }
@@ -1775,11 +1810,11 @@ export default function App() {
       {/* ===== TOPBAR MELEKAT ===== */}
       <header className="topbar">
         <div className="topbar-inner">
-          <a className="brand" href="#atas" aria-label="Screening CV — kembali ke atas">
+          <a className="brand" href="#atas" aria-label={lang === 'en' ? 'Screening CV — back to top' : 'Screening CV — kembali ke atas'}>
             <span className="brand-mark"><Icon d={I.zap} size={16} /></span>
             Screening CV
           </a>
-          <nav className="topbar-links" aria-label="Navigasi utama">
+          <nav className="topbar-links" aria-label={lang === 'en' ? 'Main navigation' : 'Navigasi utama'}>
             <a className="topbar-link" href="#contoh">{t.navSample}</a>
             <a className="btn btn-primary btn-sm" href="#analisis">{t.navAnalyze}</a>
           </nav>
@@ -1861,17 +1896,30 @@ export default function App() {
 
           <div
             className={`dropzone${dragging ? ' dragging' : ''}`}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => { if (!loadingFile) fileInputRef.current?.click() }}
+            onKeyDown={(e) => {
+              // Dropzone bisa difokuskan (tabIndex 0) tetapi sebelumnya
+              // tidak bereaksi terhadap papan ketik sama sekali (audit
+              // 2026-11-29): Enter/Spasi kini membuka pemilih berkas.
+              if (loadingFile) return
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                fileInputRef.current?.click()
+              }
+            }}
             onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => {
               e.preventDefault()
               setDragging(false)
+              if (loadingFile) return
               const f = e.dataTransfer.files?.[0]
               if (f) void handleFile(f)
             }}
             role="button"
             tabIndex={0}
+            aria-label={t.dropzoneStrong}
+            aria-disabled={loadingFile}
           >
             <Icon d={I.upload} size={26} />
             <p><strong>{t.dropzoneStrong}</strong><br />{t.dropzoneRest}</p>
@@ -1883,6 +1931,7 @@ export default function App() {
             type="file"
             accept=".pdf,.docx,.txt"
             hidden
+            aria-label={t.dropzoneStrong}
             onChange={(e) => {
               const f = e.target.files?.[0]
               if (f) void handleFile(f)
@@ -1936,7 +1985,7 @@ export default function App() {
           </label>
           </div>
 
-          {error && <div className="alert alert-error"><Icon d={I.alert} size={16} /> {error}</div>}
+          {error && <div className="alert alert-error" role="alert"><Icon d={I.alert} size={16} /> {error}</div>}
 
           <div className="step">
             <div className="step-head">
@@ -2222,7 +2271,7 @@ export default function App() {
                       <li className="history-row" key={`${e.at}-${i}`}>
                         <span className="history-date">{formatHistoryDate(e.at, lang)}</span>
                         <span className="history-score">{e.total}/100</span>
-                        <span className="history-label">{e.label}</span>
+                        <span className="history-label">{historyVerdictLabel(e.label, lang)}</span>
                         {e.role && (
                           <span className="history-role">
                             {lang === 'id' ? historyRoleLabel(e.role) : historyRoleLabel(e.role, lang)}
@@ -2483,11 +2532,11 @@ export default function App() {
                 {aiResult ? (
                   <div className="report-actions ai-report-actions">
                     <button className="btn btn-secondary" type="button" onClick={handleDownloadPdf}>
-                      <Icon d={I.download} size={16} /> Unduh Laporan (PDF)
+                      <Icon d={I.download} size={16} /> {lang === 'en' ? 'Download Report (PDF)' : 'Unduh Laporan (PDF)'}
                     </button>
                     <span className="ai-hint">{t.reportHint}</span>
                     {downloadError && (
-                      <div className="alert alert-error">
+                      <div className="alert alert-error" role="alert">
                         <Icon d={I.alert} size={16} /> {downloadError}
                       </div>
                     )}
@@ -2547,7 +2596,7 @@ export default function App() {
                   </div>
                 ) : null}
 
-                {aiError && <div className="alert alert-error"><Icon d={I.alert} size={16} /> {aiError}</div>}
+                {aiError && <div className="alert alert-error" role="alert"><Icon d={I.alert} size={16} /> {aiError}</div>}
 
                 {aiResult && (
                   <div className="ai-result">

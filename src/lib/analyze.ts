@@ -294,12 +294,23 @@ const HEADING_VOCAB = new Set([
   'jerman', 'prancis', 'belanda', 'spanyol',
 ])
 
+const SYMBOL_BULLET_LINE = /^\s*[-•*·]\s+/
+
 function isHeadingLine(line: string, words: string[]): boolean {
-  if (BULLET_LINE.test(line)) return false
+  // Bullet simbol (-, •, *, ·) tidak pernah heading. Baris BERNOMOR
+  // ("1. Pengalaman Kerja") boleh menjadi heading bila sisa barisnya
+  // lolos uji kosakata heading murni di bawah — bullet isi bernomor
+  // ("1. Melayani pembeli…") tidak akan lolos uji itu karena memuat
+  // kata di luar kosakata heading. (Audit 2026-11-29: heading bernomor
+  // sebelumnya selalu terbaca sebagai bullet, sehingga bagian
+  // pengalaman & keahlian pada CV berheading nomor hilang dari parser
+  // dan skornya anjlok.)
+  if (SYMBOL_BULLET_LINE.test(line)) return false
   const trimmed = line
     .trim()
     .toLowerCase()
     .replace(/^#+\s*/, '')
+    .replace(/^\d+[.)]\s+/, '')
     .replace(/[:：]\s*$/, '')
     .trim()
   if (trimmed.length === 0 || trimmed.length > 60) return false
@@ -467,11 +478,11 @@ export function getExperienceSectionRanges(text: string): SectionRange[] {
   const ranges: SectionRange[] = []
   let i = 0
   while (i < lines.length) {
-    if (!BULLET_LINE.test(lines[i].line) && isHeadingLine(lines[i].line, targets)) {
+    if (!SYMBOL_BULLET_LINE.test(lines[i].line) && isHeadingLine(lines[i].line, targets)) {
       let last = -1
       let j = i + 1
       for (; j < lines.length; j++) {
-        if (!BULLET_LINE.test(lines[j].line) && isHeadingLine(lines[j].line, ALL_HEADING_WORDS)) break
+        if (!SYMBOL_BULLET_LINE.test(lines[j].line) && isHeadingLine(lines[j].line, ALL_HEADING_WORDS)) break
         last = j
       }
       if (last >= i + 1) {
@@ -1048,6 +1059,17 @@ export const WEAK_PHRASES: { core: string; display: string }[] = [
     core: 'bersedia ditempatkan dimana saja',
     display: 'bersedia ditempatkan dimana saja',
   },
+  // Varian redaksi lain dari klaim yang sama (audit 2026-11-29):
+  // "di mana pun" dan kata yang menyatu ("dibawah", "teamplayer").
+  {
+    core: 'bersedia ditempatkan di mana pun',
+    display: 'bersedia ditempatkan di mana pun',
+  },
+  {
+    core: 'bersedia ditempatkan dimana pun',
+    display: 'bersedia ditempatkan dimana pun',
+  },
+  { core: 'bekerja dibawah tekanan', display: 'bekerja dibawah tekanan' },
   // Klise bahasa Inggris (2026-11-25): padanan langsung daftar Indonesia
   // di atas — klaim generik yang sama, dalam bahasa Inggris. Varian eja
   // (bertanda hubung / tanpa) dimasukkan sebagai entri terpisah, meniru
@@ -1056,6 +1078,7 @@ export const WEAK_PHRASES: { core: string; display: string }[] = [
   { core: 'hard worker', display: 'hard worker' },
   { core: 'hardworking', display: 'hardworking' },
   { core: 'team player', display: 'team player' },
+  { core: 'teamplayer', display: 'teamplayer' },
   { core: 'fast learner', display: 'fast learner' },
   { core: 'quick learner', display: 'quick learner' },
   { core: 'self-motivated', display: 'self-motivated' },
@@ -1077,17 +1100,25 @@ export interface WeakPhraseOccurrence extends TextOccurrence {
 }
 
 // Semua kemunculan frasa lemah di teks, sebagai offset di teks asli.
-// Pencariannya persis seperti pemeriksaan frasa lemah: substring frasa
-// inti di teks huruf-kecil — jadi kemunculan yang ditemukan selalu
-// frasa yang sama yang mengurangi poin pemeriksaan itu.
+// Pencariannya persis seperti pemeriksaan frasa lemah — jadi kemunculan
+// yang ditemukan selalu frasa yang sama yang mengurangi poin
+// pemeriksaan itu. Spasi di dalam frasa inti dicocokkan longgar
+// ([\s-]+): varian bertanda hubung ("pekerja-keras", "hard-worker")
+// dan spasi ganda tidak lagi lolos dari pemeriksaan (audit 2026-11-29);
+// offset tetap menunjuk teks asli karena pencocokan berjalan di atas
+// teks huruf-kecil tanpa mengubah panjangnya.
 export function findWeakPhraseOccurrences(rawText: string): WeakPhraseOccurrence[] {
   const lower = rawText.toLowerCase()
   const out: WeakPhraseOccurrence[] = []
   for (const p of WEAK_PHRASES) {
-    let idx = lower.indexOf(p.core)
-    while (idx !== -1) {
-      out.push({ start: idx, end: idx + p.core.length, core: p.core, display: p.display })
-      idx = lower.indexOf(p.core, idx + p.core.length)
+    const pattern = p.core
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\s+/g, '[\\s\\-]+')
+    const re = new RegExp(pattern, 'g')
+    let m: RegExpExecArray | null
+    while ((m = re.exec(lower)) !== null) {
+      out.push({ start: m.index, end: m.index + m[0].length, core: p.core, display: p.display })
+      if (m[0].length === 0) re.lastIndex++
     }
   }
   return out
@@ -1387,14 +1418,14 @@ function assessTimeline(blocks: ExperienceBlock[], currentYear: number, lang: La
   if (facts.stale) {
     parts.push(
       lang === 'en'
-        ? `Your most recent readable experience ended around ${facts.latestEnd} (${facts.yearsSinceEnd} years ago) and no current role is listed. If you are still working or active, include your latest role; if there was a break, briefly explain what you did during that time.`
+        ? `Your most recent readable experience ended around ${facts.latestEnd} (${enYears(facts.yearsSinceEnd)} ago) and no current role is listed. If you are still working or active, include your latest role; if there was a break, briefly explain what you did during that time.`
         : `Pengalaman terakhir yang terbaca berakhir sekitar ${facts.latestEnd} (${facts.yearsSinceEnd} tahun lalu) dan tidak ada peran saat ini yang tercantum. Bila kamu masih bekerja/berkegiatan, cantumkan peran terkinimu; bila memang ada jeda, jelaskan singkat aktivitasmu pada periode itu.`,
     )
   }
   if (parts.length === 0) {
     parts.push(
       lang === 'en'
-        ? `Your experience timeline reads cleanly from ${facts.datedCount} dated entries: no long gaps between entries${
+        ? `Your experience timeline reads cleanly from ${facts.datedCount} dated ${facts.datedCount === 1 ? 'entry' : 'entries'}: no long gaps between entries${
             facts.hasCurrent
               ? ', and there is a role still ongoing.'
               : `, and your latest role ended around ${facts.latestEnd} (not long ago).`
@@ -1506,7 +1537,7 @@ function assessCareerStability(
   if (hopping) {
     parts.push(
       lang === 'en'
-        ? `${shortRoles.length} of your ${formal.length} formal roles were short (less than 12 months — starting and ending in the same year). Moving this quickly makes recruiters worry you will leave again before they recoup the cost of training you. If those short roles were actually contracts, projects, or freelance work, say so explicitly — e.g. "(6-month contract)" or "Freelance" — so they don't read as job hopping.`
+        ? `${shortRoles.length} of your ${formal.length} formal ${formal.length === 1 ? 'role' : 'roles'} ${shortRoles.length === 1 ? 'was' : 'were'} short (less than 12 months — starting and ending in the same year). Moving this quickly makes recruiters worry you will leave again before they recoup the cost of training you. If those short roles were actually contracts, projects, or freelance work, say so explicitly — e.g. "(6-month contract)" or "Freelance" — so they don't read as job hopping.`
         : `${shortRoles.length} dari ${formal.length} peran formalmu berdurasi singkat (kurang dari 12 bulan — mulai dan selesai di tahun yang sama). Pola berpindah-pindah secepat ini membuat rekruter khawatir kamu akan keluar lagi sebelum balik modal melatihmu. Bila peran-peran singkat itu memang kontrak, proyek, atau freelance, tulis eksplisit — mis. "(kontrak 6 bulan)" atau "Freelance" — agar tidak terbaca sebagai job hopping.`,
     )
   }
@@ -1520,7 +1551,7 @@ function assessCareerStability(
   if (parts.length === 0) {
     parts.push(
       lang === 'en'
-        ? `From ${formal.length} dated formal roles: no pattern of job hopping (repeated short roles) and no overlapping periods between roles — your career timeline reads as stable.`
+        ? `From ${formal.length} dated formal ${formal.length === 1 ? 'role' : 'roles'}: no pattern of job hopping (repeated short roles) and no overlapping periods between roles — your career timeline reads as stable.`
         : `Dari ${formal.length} peran formal berperiode: tidak ditemukan pola job hopping (peran singkat yang berulang) dan tidak ada periode antarperan yang tumpang tindih — linimasa kariermu terbaca stabil.`,
     )
   }
@@ -1607,6 +1638,13 @@ function formatYears(n: number, lang: Lang = 'id'): string {
   return lang === 'en' ? String(n) : String(n).replace('.', ',')
 }
 
+// Frasa "N year(s)" untuk pesan Inggris — bentuk tunggal/jamak yang
+// benar (audit 2026-11-29: sebelumnya selalu "years", termasuk untuk
+// angka 1). Bahasa Indonesia tidak berubah ("tahun" untuk semua angka).
+function enYears(n: number): string {
+  return `${formatYears(n, 'en')} ${n === 1 ? 'year' : 'years'}`
+}
+
 interface ClaimConsistencyAssessment {
   score2: number // skala maks 2
   message: string
@@ -1640,7 +1678,7 @@ function assessClaimConsistency(
       score2: 2,
       message:
         lang === 'en'
-          ? `You claim ${formatYears(claim, lang)} years of experience, but the periods on your experience entries have no readable years, so the claim cannot be checked yet. Write a clear period on each entry (e.g. 2021–2024) so recruiters — and this check — can verify your claim.`
+          ? `You claim ${enYears(claim)} of experience, but the periods on your experience entries have no readable years, so the claim cannot be checked yet. Write a clear period on each entry (e.g. 2021–2024) so recruiters — and this check — can verify your claim.`
           : `Kamu mengklaim ${formatYears(claim)} tahun pengalaman, tetapi periode entri pengalamanmu tidak terbaca tahunnya sehingga klaim itu belum bisa dicocokkan. Tulis periode yang jelas pada tiap entri (mis. 2021–2024) agar rekruter — dan pemeriksaan ini — bisa memverifikasi klaimmu.`,
     }
   }
@@ -1650,7 +1688,7 @@ function assessClaimConsistency(
       score2: 0,
       message:
         lang === 'en'
-          ? `There is a mismatch in your experience claim: your CV text claims ${formatYears(claim, lang)} years of experience, but the total duration calculated from your experience entry periods is only about ${formatYears(actual, lang)} years. A claim larger than your timeline is easy to spot when recruiters add up your dates, and it damages trust in the whole CV — adjust the claim to match reality, or complete the periods for experience entries that are missing them.`
+          ? `There is a mismatch in your experience claim: your CV text claims ${enYears(claim)} of experience, but the total duration calculated from your experience entry periods is only about ${enYears(actual)}. A claim larger than your timeline is easy to spot when recruiters add up your dates, and it damages trust in the whole CV — adjust the claim to match reality, or complete the periods for experience entries that are missing them.`
           : `Ada ketidaksesuaian klaim pengalaman: teks CV-mu mengklaim ${formatYears(claim)} tahun pengalaman, tetapi total durasi yang terhitung dari periode entri pengalamanmu hanya sekitar ${formatYears(actual)} tahun. Klaim yang lebih besar dari linimasa mudah terbongkar saat rekruter menjumlahkan tanggalmu dan merusak kepercayaan pada seluruh CV — sesuaikan klaimnya dengan kenyataan, atau lengkapi entri pengalaman yang belum tertulis periodenya.`,
     }
   }
@@ -1658,7 +1696,7 @@ function assessClaimConsistency(
     score2: 2,
     message:
       lang === 'en'
-        ? `Your claim of ${formatYears(claim, lang)} years of experience lines up with the timeline as read (the total duration of your experience entries comes to about ${formatYears(actual, lang)} years) — recruiters can verify your claim from your own dates.`
+        ? `Your claim of ${enYears(claim)} of experience lines up with the timeline as read (the total duration of your experience entries comes to about ${enYears(actual)}) — recruiters can verify your claim from your own dates.`
         : `Klaim ${formatYears(claim)} tahun pengalaman sejalan dengan linimasa yang terbaca (total durasi entri pengalamanmu terhitung sekitar ${formatYears(actual)} tahun) — klaimmu bisa diverifikasi rekruter dari tanggal-tanggalmu sendiri.`,
   }
 }
@@ -1981,6 +2019,18 @@ export function getRoleWords(role: string): string[] {
   return [...new Set(words)]
 }
 
+// Pencocokan kata UTUH (batas kata di kedua sisi) untuk kata peran:
+// substring polos membuat kata "data" ikut terbaca di dalam
+// "pendataan"/"database", sehingga relevansi posisi bisa baik tanpa
+// satu pun kata peran yang benar-benar tertulis (audit 2026-11-29).
+// Dipakai pemeriksaan relevansi ringkasan & pengalaman serta
+// peringatan posisi, agar ketiganya membaca bukti yang sama.
+function includesWholeWord(lowerText: string, word: string): boolean {
+  if (!word) return false
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(lowerText)
+}
+
 // ---------- Daftar posisi banyak (maksimal 3) ----------
 
 // Plafon posisi yang dilamar dalam satu analisis (keputusan pengguna
@@ -2220,9 +2270,9 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     const headWord = words[0]
     const score = !summarySection
       ? 0
-      : summaryLower.includes(headWord)
+      : includesWholeWord(summaryLower, headWord)
         ? 3
-        : words.some((w) => summaryLower.includes(w))
+        : words.some((w) => includesWholeWord(summaryLower, w))
           ? 2
           : 0
     const message = !summarySection
@@ -2294,7 +2344,18 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   const hasExperienceHeading = experienceSection.trim() !== ''
   const experienceHeadingScore = hasExperienceHeading ? 4 : 0
 
-  const verbCount = countActionVerbs(lower)
+  // Wilayah hitung kata kerja aksi & hasil terukur: hanya bagian yang
+  // memang memuat bukti kerja — ringkasan, pengalaman, dan proyek.
+  // Blok di luar bagian-bagian itu (mis. "Catatan Tambahan" berisi
+  // daftar kata kerja dan angka tempelan) tidak boleh menggelembungkan
+  // kedua pemeriksaan ini (audit 2026-11-29: blok sampah seperti itu
+  // menaikkan CV minimal dari 72 ke 84 dengan Pengalaman sempurna).
+  // Bila CV tidak memiliki satu pun dari ketiga bagian itu, teks utuh
+  // dipakai seperti sebelumnya.
+  const evidenceRegion = [summarySection, experienceSection, getProjectSection(text)]
+    .filter((s) => s.trim() !== '')
+    .join('\n')
+  const verbCount = countActionVerbs((evidenceRegion || text).toLowerCase())
   const verbScore =
     verbCount >= 5
       ? verbMax
@@ -2304,7 +2365,7 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
           ? Math.round(verbMax / 3)
           : 0
 
-  const measurableCount = countMeasurableResults(text)
+  const measurableCount = countMeasurableResults(evidenceRegion || text)
   const measurableScore =
     measurableCount >= 3
       ? measurableMax
@@ -2333,8 +2394,8 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
         ? 'No experience entries with a readable structure were found (a job title/company line that includes a period). Write each job as a heading line, for example "Cashier — Toko Berkah (2022–2024)", then describe it underneath.'
         : 'Tidak ditemukan entri pengalaman yang terbaca strukturnya (baris jabatan/perusahaan yang memuat periode). Tulis tiap pekerjaan sebagai baris judul, misalnya "Kasir — Toko Berkah (2022–2024)", lalu uraikan isinya di bawahnya.'
       : lang === 'en'
-        ? `Found ${expBlocks.length} experience entries. ${completeEntries} complete entries (title + company + period + description)${shallowEntries > 0 ? `; ${shallowEntries} entries contain only a title/period with no description` : ''}. ${depthScore >= 5 ? 'The depth of the entries is already good.' : 'Each entry should ideally include a job title, company name, period, and a description of achievements — an entry with only a title looks empty to recruiters.'}`
-        : `Ditemukan ${expBlocks.length} entri pengalaman. ${completeEntries} entri lengkap (jabatan + perusahaan + periode + uraian isi)${shallowEntries > 0 ? `; ${shallowEntries} entri hanya berisi judul/periode tanpa uraian isi` : ''}. ${depthScore >= 5 ? 'Kedalaman entrinya sudah baik.' : 'Setiap entri idealnya memuat jabatan, nama perusahaan, periode, dan uraian pencapaian — entri yang hanya berisi judul terlihat kosong bagi rekruter.'}`
+        ? `Found ${expBlocks.length} experience ${expBlocks.length === 1 ? 'entry' : 'entries'}. ${completeEntries} complete ${completeEntries === 1 ? 'entry' : 'entries'} (title + company + period + description)${shallowEntries > 0 ? `; ${shallowEntries} ${shallowEntries === 1 ? 'entry contains' : 'entries contain'} only a title/period with no description` : ''}. ${depthScore >= 3 ? 'The depth of the entries is already good.' : 'Each entry should ideally include a job title, company name, period, and a description of achievements — an entry with only a title looks empty to recruiters.'}`
+        : `Ditemukan ${expBlocks.length} entri pengalaman. ${completeEntries} entri lengkap (jabatan + perusahaan + periode + uraian isi)${shallowEntries > 0 ? `; ${shallowEntries} entri hanya berisi judul/periode tanpa uraian isi` : ''}. ${depthScore >= 3 ? 'Kedalaman entrinya sudah baik.' : 'Setiap entri idealnya memuat jabatan, nama perusahaan, periode, dan uraian pencapaian — entri yang hanya berisi judul terlihat kosong bagi rekruter.'}`
 
   // Frasa lemah & klise: hanya dinilai bila ada isi ringkasan/pengalaman;
   // CV tanpa kedua bagian itu tidak mendapat poin dari ketiadaan frasa.
@@ -2377,11 +2438,40 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
 
   // Konsistensi klaim lama pengalaman (2026-11-24): klaim "X tahun
   // pengalaman" di teks dicocokkan dengan total durasi nyata linimasa.
+  // Bagian pendidikan & sertifikasi dibaca di sini (bukan di blok
+  // Pendidikan) karena penjaga hasAnySection di bawah memakainya;
+  // blok Pendidikan memakai variabel yang sama.
+  const educationSection = getSection(text, ['pendidikan', 'education'])
+  const certSection = getSection(text, [
+    'sertifikasi', 'pelatihan', 'kursus', 'sertifikat', 'certification', 'training', 'diklat',
+  ])
+
+  // Keberadaan SATU PUN bagian terstruktur — penjaga bersama untuk
+  // pemeriksaan-pemeriksaan netral (didefinisikan di sini karena
+  // konsistensi klaim & nama file di bawah memakainya lebih dulu;
+  // bagian Format memakai definisi yang sama). Pola keputusan
+  // pengguna 2026-11-24: teks tanpa bagian terstruktur tidak
+  // memperoleh poin cuma-cuma dari ketiadaan bukti.
+  const hasAnySection =
+    summarySection.trim() !== '' ||
+    experienceSection.trim() !== '' ||
+    educationSection.trim() !== '' ||
+    certSection.trim() !== '' ||
+    getSection(text, SKILL_HEADINGS).trim() !== '' ||
+    getSection(text, ['bahasa', 'language', 'languages']).trim() !== '' ||
+    getProjectSection(text).trim() !== ''
+
   // Penjaga teks kosong (pola audit 2026-11-24 yang sama seperti
   // panjang & kerapian): teks 0 kata tidak menerima poin netral —
   // belum ada CV apa pun yang bisa dinilai netral.
+  // CATATAN audit 2026-11-29: penjaga yang sama TIDAK diterapkan ke
+  // teks tanpa bagian di sini — poin netral klaim (+2) adalah bagian
+  // dari komposisi patokan CV lemah 19 yang terkunci oleh keputusan
+  // 2026-11-24, jadi menggerakkannya adalah keputusan pengguna,
+  // bukan perbaikan sepihak (bukti: gerbang itu menggeser 19 → 17).
   const claimConsistency = assessClaimConsistency(text, expBlocks, currentYear, lang)
   const claimScore = totalWords === 0 ? 0 : claimConsistency.score2
+  const claimMessage = claimConsistency.message
 
   // Proyek/magang/organisasi sebagai bukti pengalaman (fresh graduate).
   const projectAssessment = assessProjects(text, expBlocks.length, lang)
@@ -2429,7 +2519,7 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     makeCheck(
       'konsistensi-klaim', ASPECT.experience, lang === 'en' ? 'Experience claim consistency' : 'Konsistensi klaim pengalaman',
       claimScore, 2,
-      claimConsistency.message,
+      claimMessage,
     ),
     makeCheck(
       'proyek', ASPECT.experience, lang === 'en' ? 'Projects / internships as proof of experience' : 'Proyek / magang sebagai bukti pengalaman', projectAssessment.score, 2,
@@ -2456,9 +2546,9 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     r: string,
     words: string[],
   ): { score: number; message: string } => {
-    const titleHits = words.filter((w) => titleText.includes(w))
-    const sectionHits = words.filter((w) => expLower.includes(w))
-    const missingWords = words.filter((w) => !expLower.includes(w))
+    const titleHits = words.filter((w) => includesWholeWord(titleText, w))
+    const sectionHits = words.filter((w) => includesWholeWord(expLower, w))
+    const missingWords = words.filter((w) => !includesWholeWord(expLower, w))
     const score = !experienceSection
       ? 0
       : titleHits.length > 0
@@ -2516,24 +2606,42 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     /(pendidikan|education|universitas|sekolah|sma|smk|diploma|sarjana|s1|s2|d3|d4)\b/i.test(lower)
   const educationScore = hasEducation ? 6 : 0
 
-  const educationSection = getSection(text, ['pendidikan', 'education'])
+  // IPK/GPA: pola berlabel wajib bernilai masuk akal (0 < nilai ≤
+  // 4,00) — "IPK 4,99" sebelumnya lolos (audit 2026-11-29). Fallback
+  // tanpa label hanya menerima pola berketerangan skala ("3,82/4,00")
+  // di bagian pendidikan; angka "3,xx" apa pun (mis. biaya SPP
+  // "3,75 juta") tidak lagi terbaca sebagai IPK.
+  const gpaLabeled = /(?:ipk|gpa)\s*[:\-]?\s*(\d+(?:[.,]\d{1,2})?)/i.exec(text)
+  const gpaValue = gpaLabeled ? parseFloat(gpaLabeled[1].replace(',', '.')) : null
   const hasGpa =
-    /(ipk|gpa)\s*[:\-]?\s*[0-4]([.,]\d{1,2})?/i.test(text) ||
-    /\b3[.,]\d{2}\b/.test(educationSection)
+    (gpaValue !== null && gpaValue > 0 && gpaValue <= 4) ||
+    /\b3[.,]\d{2}\s*\/\s*4[.,]00\b/.test(educationSection)
   const gpaScore = hasGpa ? 3 : 0
 
-  // Sertifikasi & pelatihan sebagai bagian tersendiri.
-  const certSection = getSection(text, [
-    'sertifikasi', 'pelatihan', 'kursus', 'sertifikat', 'certification', 'training', 'diklat',
-  ])
+  // Sertifikasi & pelatihan sebagai bagian tersendiri (certSection
+  // dibaca lebih awal, bersama penjaga hasAnySection).
   const certItems = certSection
     ? certSection
         .split(/[\n,;•·|]+/)
         .map((s) => s.replace(/^\s*[-*]\s*/, '').trim())
         .filter((s) => s.length >= 2)
     : []
-  const certMentioned =
-    /(sertifikat|sertifikasi|certified|certificate|bnsp|lisensi)\b/i.test(text)
+  // Sebutan sertifikat hanya dihitung bila TIDAK dinegasikan —
+  // kalimat "belum memiliki sertifikat apa pun" sebelumnya tetap
+  // menerima poin sebutan (audit 2026-11-29). Jendela negasi: kata
+  // negasi dalam ±40 karakter sebelum kata kunci menekan sebutan itu;
+  // sebutan lain yang tidak dinegasikan tetap berlaku.
+  const certMentioned = (() => {
+    const matches = [
+      ...text.matchAll(/(sertifikat|sertifikasi|certified|certificate|bnsp|lisensi)\b/gi),
+    ]
+    if (matches.length === 0) return false
+    return matches.some((m) => {
+      const idx = m.index ?? 0
+      const before = text.slice(Math.max(0, idx - 40), idx)
+      return !/\b(belum|tidak|tanpa|bukan|no|not|never)\b/i.test(before)
+    })
+  })()
   const certScore = certItems.length >= 1 ? 3 : certMentioned ? 1 : 0
 
   const pendidikanChecks = [
@@ -2615,14 +2723,8 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   // bagian pengalaman sebagai bukti — keduanya tidak ada pada teks
   // naratif tanpa bagian (pola yang sama dengan penjaga frasa-lemah:
   // poin tidak diberikan dari ketiadaan bukti).
-  const hasAnySection =
-    summarySection.trim() !== '' ||
-    experienceSection.trim() !== '' ||
-    educationSection.trim() !== '' ||
-    certSection.trim() !== '' ||
-    getSection(text, SKILL_HEADINGS).trim() !== '' ||
-    getSection(text, ['bahasa', 'language', 'languages']).trim() !== '' ||
-    getProjectSection(text).trim() !== ''
+  // (hasAnySection didefinisikan lebih awal, bersama konsistensi
+  // klaim — definisi yang sama dipakai penjaga di bagian ini.)
   // Teks kosong (0 kata) atau tanpa satu pun bagian terstruktur tidak
   // mendapat poin panjang sama sekali — cabang akhir skala (1 poin)
   // hanya untuk CV terstruktur yang panjangnya di luar rentang berskor
@@ -2649,10 +2751,32 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   // Penjaga teks kosong yang sama seperti pemeriksaan netral lainnya:
   // teks 0 kata tidak menerima poin netral.
   const fileNameAssessment = assessFileName(options.fileName ?? '', lang)
-  const fileNameScore = totalWords === 0 ? 0 : fileNameAssessment.score2
+  // Penjaga tanpa bagian (audit 2026-11-29, pola yang sama seperti
+  // konsistensi klaim): bila berkas benar-benar diunggah dan teksnya
+  // tidak memiliki satu pun bagian terstruktur, nama file belum
+  // dinilai — teks tempel manual (tanpa nama file) tetap netral
+  // penuh sesuai desain pemeriksaan ini.
+  const fileNameProvided = (options.fileName ?? '').trim() !== ''
+  const fileNameScore =
+    totalWords === 0 || (fileNameProvided && !hasAnySection) ? 0 : fileNameAssessment.score2
+  const fileNameMessage =
+    totalWords > 0 && fileNameProvided && !hasAnySection
+      ? lang === 'en'
+        ? 'Your CV has no structured sections yet, so the file name is not assessed yet. Organise your CV into sections (Summary, Experience, Education, Skills) first.'
+        : 'CV-mu belum memiliki satu pun bagian terstruktur, sehingga nama file belum dinilai. Susun CV-mu ke dalam bagian (Ringkasan, Pengalaman, Pendidikan, Keahlian) terlebih dahulu.'
+      : fileNameAssessment.message
   const bulletCount = text
     .split('\n')
-    .filter((line) => /^\s*([\-•*]|\d+[.)])\s+/.test(line)).length
+    // Baris heading bernomor ("1. Pengalaman") BUKAN bullet isi —
+    // isHeadingLine menyaringnya lewat kosakata heading (audit
+    // 2026-11-29: sebelumnya 4 heading bernomor ikut terhitung sebagai
+    // bullet dan menaikkan skor struktur bullet tanpa isi tambahan).
+    // Bullet isi bernomor ("1. Melayani pembeli…") tidak lolos uji
+    // kosakata heading, jadi tetap terhitung.
+    .filter(
+      (line) =>
+        /^\s*([\-•*]|\d+[.)])\s+/.test(line) && !isHeadingLine(line, ALL_HEADING_WORDS),
+    ).length
   const bulletScore = bulletCount >= 6 ? 3 : bulletCount >= 3 ? 2 : bulletCount >= 1 ? 1 : 0
 
   // Konsistensi format: gaya penulisan periode seragam di seluruh CV +
@@ -2812,7 +2936,7 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     ),
     makeCheck(
       'nama-file', ASPECT.format, lang === 'en' ? 'CV file name' : 'Nama file CV', fileNameScore, 2,
-      fileNameAssessment.message,
+      fileNameMessage,
     ),
     makeCheck(
       'bullet', ASPECT.format, lang === 'en' ? 'Bullet structure' : 'Struktur bullet', bulletScore, 3,
@@ -2879,7 +3003,7 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
                     : ' All of the top job keywords are already in your CV.'
                 }${
                   keywords.total <= 2
-                    ? ` Warning: the vacancy text you pasted is very short — only ${keywords.total} keywords were found — so the match above is calculated only from what was found and may be far from the full picture. Paste a more complete job description for a more accurate match assessment.`
+                    ? ` Warning: the vacancy text you pasted is very short — only ${keywords.total} keyword${keywords.total === 1 ? ' was' : 's were'} found — so the match above is calculated only from what was found and may be far from the full picture. Paste a more complete job description for a more accurate match assessment.`
                     : ''
                 }`
               : `Ditemukan ${keywords.found.length} dari ${keywords.total} kata kunci teratas lowongan di CV-mu (${keywords.percent}%). Skor keseluruhanmu kini mencakup kecocokan dengan lowongan ini — aspek ini khusus untuk lowongan yang kamu tempel dan berubah bila lowongannya berganti.${
@@ -2926,8 +3050,17 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   const warningRole = experienceWinner?.role ?? summaryWinner?.role ?? role
   let roleWarning: string | null = null
   if (warningRole) {
-    const firstWord = warningRole.toLowerCase().match(/[a-z]+/)?.[0] ?? ''
-    if (firstWord && !lower.includes(firstWord)) {
+    // Kata yang diuji adalah kata bermakna hasil perluasan glosarium
+    // (sumber yang sama dengan pemeriksaan relevansi), BUKAN kata
+    // pertama posisi mentah — versi lama memperingatkan "QC tidak
+    // disebut di CV" padahal relevansinya 3/3 baik, karena "qc" tidak
+    // muncul harfiah sementara "quality control" muncul (audit
+    // 2026-11-29). Peringatan hanya tampil bila TIDAK ADA satu pun
+    // kata peran (kata utuh) di teks — keadaan yang sama dengan
+    // relevansi bernilai 0, jadi keduanya tidak lagi bertentangan.
+    const warningWords =
+      scoredRoles.find((s) => s.role === warningRole)?.words ?? getRoleWords(warningRole)
+    if (warningWords.length > 0 && !warningWords.some((w) => includesWholeWord(lower, w))) {
       roleWarning =
         lang === 'en'
           ? `The target role "${warningRole}" is not mentioned in your CV. Mention this role or field in your summary or experience so your CV looks relevant.`
