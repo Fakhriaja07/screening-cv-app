@@ -29,6 +29,7 @@
 
 import { ROLE_SKILLS, ROLE_LABEL_EN } from './examples'
 import { JOB_GLOSSARY } from './jobGlossary'
+import { normalizeTargetRoles } from './analyze'
 import type { Lang } from './lang'
 
 export interface RoleOption {
@@ -179,4 +180,77 @@ export function filterRoleOptions(query: string): RoleOption[] {
     if (tier >= 0) tiers[tier].push(opt)
   }
   return tiers.flat()
+}
+
+// ---------- Penambahan banyak posisi (chip) dari segmen teks ----------
+
+export interface RoleBatchAddResult {
+  /** Daftar chip sesudah penambahan (daftar lama + yang berhasil). */
+  values: string[]
+  /** Posisi yang benar-benar bertambah, sesuai urutan segmen. */
+  added: string[]
+  /** Teks sisa untuk draf: segmen yang gagal (duplikat/penuh),
+   *  dipangkas lalu digabung ", " — tidak ada segmen yang hilang
+   *  tanpa jejak. */
+  leftover: string
+  /** Alasan kegagalan untuk pesan di bawah kolom: 'limit' bila ada
+   *  segmen yang tertahan batas 3, selain itu 'dup' bila ada yang
+   *  duplikat; null bila semua segmen berisi berhasil masuk. */
+  notice: 'limit' | 'dup' | null
+}
+
+// Memasukkan banyak posisi sekaligus (hasil pecahan teks ber-koma)
+// ke daftar chip. MURNI dan berurutan: tiap segmen dinilai terhadap
+// daftar BERJALAN (hasil segmen-segmen sebelumnya pada panggilan yang
+// sama), bukan terhadap potret awal — di sinilah bug tempel
+// 2026-11-29 bersembunyi: handler lama memanggil tryAdd berulang
+// dalam satu event, tetapi tryAdd membaca `values` dari render yang
+// sama, sehingga tiap segmen dihitung dari daftar lama dan
+// onValuesChange terakhir menimpa semuanya (menempel "Data Analyst,
+// Administrasi" hanya menyisakan chip "Administrasi"). Karena fungsi
+// ini murni, perilakunya dibuktikan langsung oleh uji perilaku di
+// scripts/run-tests.ts — bukan lagi oleh asersi string struktural.
+//
+// Aturan per segmen (sama dengan jalur ketik tunggal lewat tryAdd,
+// yang kini juga memanggil fungsi ini):
+//   - segmen kosong (pemisah saja, mis. koma di akhir) dilewati;
+//   - segmen sah menjadi chip berikutnya (anti-duplikat & batas
+//     MAX_TARGET_ROLES ditegakkan normalizeTargetRoles);
+//   - segmen duplikat/berlebih TIDAK hilang: ia masuk leftover
+//     sebagai draf dan alasan kegagalannya dilaporkan lewat notice,
+//     sementara segmen sah sesudahnya tetap diproses menjadi chip.
+export function addRolesFromSegments(
+  values: readonly string[],
+  segments: readonly string[],
+): RoleBatchAddResult {
+  let running: string[] = [...values]
+  const added: string[] = []
+  const failed: string[] = []
+  let sawLimit = false
+  let sawDup = false
+  for (const seg of segments) {
+    const role = (seg ?? '').trim()
+    if (!role) continue
+    const next = normalizeTargetRoles([...running, role])
+    if (next.length === running.length) {
+      // Ditolak normalizeTargetRoles: duplikat dari chip yang sudah
+      // ada (termasuk yang baru masuk pada panggilan ini) atau batas.
+      const key = role.replace(/\s+/g, ' ').toLowerCase()
+      const isDup = running.some(
+        (v) => v.replace(/\s+/g, ' ').toLowerCase() === key,
+      )
+      if (isDup) sawDup = true
+      else sawLimit = true
+      failed.push(role)
+      continue
+    }
+    running = next
+    added.push(next[next.length - 1])
+  }
+  return {
+    values: running,
+    added,
+    leftover: failed.join(', '),
+    notice: sawLimit ? 'limit' : sawDup ? 'dup' : null,
+  }
 }

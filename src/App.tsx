@@ -51,7 +51,12 @@ import {
   buildPersonalExamples,
   type PersonalExample,
 } from './lib/personalExamples'
-import { filterRoleOptions, roleOptionLabel, type RoleOption } from './lib/roleOptions'
+import {
+  addRolesFromSegments,
+  filterRoleOptions,
+  roleOptionLabel,
+  type RoleOption,
+} from './lib/roleOptions'
 import type { Lang } from './lib/lang'
 
 
@@ -643,20 +648,20 @@ function RoleMultiCombobox({
 
   // Masukkan satu posisi sebagai chip. Mengembalikan true bila chip
   // benar-benar bertambah; duplikat/batas penuh ditolak dengan pesan.
+  // Logika penambahannya hidup di addRolesFromSegments
+  // (lib/roleOptions) yang MURNI dan teruji perilaku — jalur tunggal
+  // di sini dan jalur banyak segmen pada tempel memakai fungsi yang
+  // sama persis, jadi keduanya tidak bisa berbeda perilaku.
   function tryAdd(raw: string): boolean {
-    const role = raw.trim()
-    if (!role) return false
-    const next = normalizeTargetRoles([...values, role])
-    if (next.length === values.length) {
-      const isDup = values.some(
-        (v) => v.replace(/\s+/g, ' ').toLowerCase() === role.replace(/\s+/g, ' ').toLowerCase(),
-      )
-      setNotice(isDup ? 'dup' : 'limit')
+    if (!raw.trim()) return false
+    const outcome = addRolesFromSegments(values, [raw])
+    if (outcome.added.length === 0) {
+      setNotice(outcome.notice)
       return false
     }
     setNotice(null)
-    onValuesChange(next)
-    if (next.length >= MAX_TARGET_ROLES) {
+    onValuesChange(outcome.values)
+    if (outcome.values.length >= MAX_TARGET_ROLES) {
       // Chip ke-3 baru masuk: tutup dropdown; render daftar juga
       // dijaga !full, dan kolom terkunci lewat disabled.
       setOpen(false)
@@ -759,25 +764,27 @@ function RoleMultiCombobox({
           onChange={(e) => {
             const v = e.target.value
             if (v.includes(',')) {
-              // Koma menyelesaikan chip — SEMUA segmen diproses satu
-              // per satu (sapuan bug 2026-11-29): sebelumnya hanya
-              // segmen pertama yang diambil dan sisa tempelan sesudah
-              // koma pertama dibuang diam-diam, jadi menempel
-              // "Data Analyst, Akuntansi, HR" hanya mendaftarkan satu
-              // posisi. Segmen yang gagal (duplikat/penuh) disisakan
-              // sebagai draf agar tidak ada teks yang hilang.
-              const segments = v.split(',')
-              let leftover = ''
-              segments.forEach((seg, i) => {
-                const isLast = i === segments.length - 1
-                if (isLast && seg.trim() === '') return // koma di akhir: tidak ada sisa
-                if (leftover) {
-                  leftover += `,${seg}`
-                } else if (!tryAdd(seg)) {
-                  leftover = seg
-                }
-              })
-              onDraftChange(leftover)
+              // Koma menyelesaikan chip — SEMUA segmen diproses
+              // terhadap daftar BERJALAN lewat addRolesFromSegments
+              // (fungsi murni di lib/roleOptions, dibuktikan oleh uji
+              // perilaku di run-tests). Perbaikan 2026-11-29 malam:
+              // versi sapuan sebelumnya memanggil tryAdd berulang
+              // dalam satu event, tetapi tryAdd membaca potret
+              // `values` dari render yang sama — tiap segmen dihitung
+              // dari daftar lama dan onValuesChange terakhir menimpa
+              // semuanya, jadi menempel "Data Analyst, Administrasi"
+              // hanya menyisakan chip terakhir. Kini semua segmen
+              // yang sah menjadi chip berurutan; segmen yang gagal
+              // (duplikat/penuh) kembali sebagai draf lewat leftover
+              // dan pesannya tampil — tidak ada yang hilang diam-diam.
+              const outcome = addRolesFromSegments(values, v.split(','))
+              if (outcome.added.length > 0) onValuesChange(outcome.values)
+              onDraftChange(outcome.leftover)
+              setNotice(outcome.notice)
+              if (outcome.values.length >= MAX_TARGET_ROLES) {
+                setOpen(false)
+                setHighlight(-1)
+              }
               return
             }
             onDraftChange(v)

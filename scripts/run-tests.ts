@@ -80,7 +80,12 @@ import {
   getRoleSkills,
   skillDisplayName,
 } from '../src/lib/examples'
-import { ROLE_OPTIONS, filterRoleOptions, roleOptionLabel } from '../src/lib/roleOptions'
+import {
+  ROLE_OPTIONS,
+  addRolesFromSegments,
+  filterRoleOptions,
+  roleOptionLabel,
+} from '../src/lib/roleOptions'
 import { extractTextFromFile, readDocxExtras } from '../src/lib/readFile'
 import {
   buildReportText,
@@ -4802,6 +4807,94 @@ check(
       appCssText.includes('.combo-toggle:disabled'),
     'input + tombol dropdown disabled, daftar dijaga !full, placeholder & pesan batas dwibahasa tampil selama penuh',
   )
+  // (f) TEMPEL ber-koma — uji PERILAKU (perbaikan 2026-11-29 malam,
+  // terbukti lewat uji klik live): versi sapuan memanggil tryAdd
+  // berulang dalam satu event dari potret `values` yang sama, jadi
+  // tiap segmen menimpa segmen sebelumnya dan hanya segmen TERAKHIR
+  // yang menjadi chip ("Data Analyst, Administrasi" → hanya
+  // "Administrasi"). Asersi struktural lama yang mengunci loop itu
+  // (`segments.forEach` pada blok sapuan S8) LOLOS padahal perilaku
+  // salah — sudah dicabut dari S8. Logika tambah kini fungsi murni
+  // addRolesFromSegments (lib/roleOptions) dengan daftar berjalan;
+  // yang diuji di sini adalah hasil nyatanya, bukan bentuk kodenya.
+  const pasteTwo = addRolesFromSegments([], 'Data Analyst, Administrasi'.split(','))
+  const pasteTwoRev = addRolesFromSegments([], 'Administrasi, Data Analyst'.split(','))
+  const pasteThree = addRolesFromSegments(
+    [],
+    'Data Analyst, Administrasi, Akuntansi'.split(','),
+  )
+  check(
+    'Banyak posisi (f): tempel 2–3 segmen dari kosong → SEMUA segmen jadi chip berurutan (kedua arah urutan)',
+    JSON.stringify(pasteTwo.values) ===
+      JSON.stringify(['Data Analyst', 'Administrasi']) &&
+      JSON.stringify(pasteTwo.added) ===
+        JSON.stringify(['Data Analyst', 'Administrasi']) &&
+      pasteTwo.leftover === '' &&
+      pasteTwo.notice === null &&
+      JSON.stringify(pasteTwoRev.values) ===
+        JSON.stringify(['Administrasi', 'Data Analyst']) &&
+      JSON.stringify(pasteThree.values) ===
+        JSON.stringify(['Data Analyst', 'Administrasi', 'Akuntansi']) &&
+      pasteThree.leftover === '' &&
+      pasteThree.notice === null,
+    `dua: ${JSON.stringify(pasteTwo.values)}; terbalik: ${JSON.stringify(pasteTwoRev.values)}; tiga: ${JSON.stringify(pasteThree.values)}`,
+  )
+  const pasteOverLimit = addRolesFromSegments(
+    ['IT Support', 'Full Stack Developer'],
+    'Data Analyst, Administrasi'.split(','),
+  )
+  const pasteFour = addRolesFromSegments([], 'A, B, C, D'.split(','))
+  check(
+    'Banyak posisi (f): tempel melewati batas → berhenti di 3 chip, segmen sisa jadi draf + pesan batas (tidak hilang diam-diam)',
+    JSON.stringify(pasteOverLimit.values) ===
+      JSON.stringify(['IT Support', 'Full Stack Developer', 'Data Analyst']) &&
+      pasteOverLimit.leftover === 'Administrasi' &&
+      pasteOverLimit.notice === 'limit' &&
+      pasteFour.values.length === 3 &&
+      pasteFour.leftover === 'D' &&
+      pasteFour.notice === 'limit',
+    `2 chip + 2 segmen: ${JSON.stringify(pasteOverLimit.values)} sisa "${pasteOverLimit.leftover}"; 0 + 4 segmen: ${JSON.stringify(pasteFour.values)} sisa "${pasteFour.leftover}"`,
+  )
+  const pasteDup = addRolesFromSegments([], 'Data Analyst, data analyst'.split(','))
+  const pasteDupExisting = addRolesFromSegments(
+    ['Data Analyst'],
+    'Administrasi, Data Analyst'.split(','),
+  )
+  check(
+    'Banyak posisi (f): duplikat di dalam tempelan & terhadap chip lama tidak menggandakan chip; segmen sah tetap masuk, duplikat jadi draf + pesan duplikat',
+    JSON.stringify(pasteDup.values) === JSON.stringify(['Data Analyst']) &&
+      pasteDup.leftover === 'data analyst' &&
+      pasteDup.notice === 'dup' &&
+      JSON.stringify(pasteDupExisting.values) ===
+        JSON.stringify(['Data Analyst', 'Administrasi']) &&
+      pasteDupExisting.leftover === 'Data Analyst' &&
+      pasteDupExisting.notice === 'dup',
+    `dup internal: ${JSON.stringify(pasteDup.values)} sisa "${pasteDup.leftover}"; dup terhadap chip lama: ${JSON.stringify(pasteDupExisting.values)} sisa "${pasteDupExisting.leftover}"`,
+  )
+  const pasteTrailing = addRolesFromSegments([], 'Data Analyst,'.split(','))
+  check(
+    'Banyak posisi (f): koma di akhir tidak menghasilkan chip/draf hantu; App memakai fungsi murni yang sama untuk tempel & tambah tunggal',
+    JSON.stringify(pasteTrailing.values) === JSON.stringify(['Data Analyst']) &&
+      pasteTrailing.leftover === '' &&
+      pasteTrailing.notice === null &&
+      appTsxText.includes("addRolesFromSegments(values, v.split(','))") &&
+      appTsxText.includes('addRolesFromSegments(values, [raw])'),
+    `koma akhir: ${JSON.stringify(pasteTrailing.values)} sisa "${pasteTrailing.leftover}"`,
+  )
+  // Verifikasi sampingan (uji klik live 2026-11-29): kartu "Kata
+  // Kunci" tidak muncul pada hasil tanpa deskripsi lowongan — itu
+  // BUKAN bug, melainkan perilaku yang diharapkan: analyzeCv hanya
+  // mengisi keywords bila jobDesc diberikan (analyze.ts: keywords =
+  // jobDesc ? extractJobKeywords(...) : null) dan App merender
+  // kartunya hanya bila result.keywords tidak null. Kedua arah
+  // dibuktikan di sini.
+  check(
+    'Kata Kunci: kartu hanya untuk analisis ber-lowongan — keywords null tanpa jobDesc, terisi bila jobDesc diberikan (bukan bug)',
+    analyzeCv(SAMPLE_CV).keywords === null &&
+      analyzeCv(SAMPLE_CV, { jobDesc: JOB_DATA }).keywords !== null &&
+      appTsxText.includes('{result.keywords && ('),
+    `tanpa lowongan: keywords ${analyzeCv(SAMPLE_CV).keywords}; dengan lowongan: ${analyzeCv(SAMPLE_CV, { jobDesc: JOB_DATA }).keywords?.total} kata kunci`,
+  )
 
   // Riwayat: entri menyimpan seluruh daftar; himpunan dibandingkan utuh.
   const multiEntry = entryFromResult(
@@ -5603,7 +5696,11 @@ check(
     sweepHandleRedeemSrc.includes('} catch {') &&
     appTsxText.includes('checkSkills(analyzedText, roleSkills.skills)') &&
     appTsxText.includes('disabled={loadingFile}') &&
-    appTsxText.includes('segments.forEach') &&
+    // Kondisi `segments.forEach` DICABUT 2026-11-29 malam: ia hanya
+    // membuktikan loop tempel ADA, dan lolos padahal perilakunya
+    // salah (hanya segmen terakhir yang jadi chip). Perilaku tempel
+    // kini dibuktikan uji perilaku "Banyak posisi (f)" atas fungsi
+    // murni addRolesFromSegments.
     appTsxText.includes("e.key === 'Enter' && !redeemLocked") &&
     appTsxText.includes('fileName: analyzedFileName') &&
     appTsxText.includes('const aiSourceLength') &&
