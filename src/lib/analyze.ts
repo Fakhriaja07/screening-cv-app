@@ -125,7 +125,10 @@ export interface AnalyzeOptions {
   jobDesc?: string
   // Nama berkas yang diunggah pengguna (mis. "CV_Budi.pdf"), diteruskan
   // lapisan baca-berkas/App agar nama file ikut dinilai. Kosong/tidak
-  // diisi (teks ditempel manual) → pemeriksaan nama file netral penuh.
+  // diisi (teks ditempel manual) → pemeriksaan nama file TIDAK
+  // TERPAKAI: tidak masuk daftar pemeriksaan, maks aspek & total
+  // berkurang, dan skor total dinormalisasi ke skala 100 (keputusan
+  // pengguna 2026-11-29 — sebelumnya netral penuh +2 tanpa bukti).
   fileName?: string
   lang?: Lang
 }
@@ -1655,8 +1658,17 @@ interface ClaimConsistencyAssessment {
 // Pemeriksaan ini (pengetatan 2026-11-24) membandingkan klaim terbesar
 // di teks dengan total durasi nyata yang terhitung dari periode entri.
 // Toleransi 1 tahun menampung perbedaan cara menghitung (pembulatan,
-// tahun berjalan). TANPA klaim atau TANPA entri bertanggal,
-// pemeriksaan lulus/netral penuh: ketiadaan klaim bukan kesalahan.
+// tahun berjalan).
+// Prinsip "poin hanya dari bukti" (keputusan pengguna 2026-11-29,
+// setelah pengguna membuktikan sendiri teks asal-asalan memperoleh
+// poin dari pemeriksaan ini): poin hanya diberikan bila ada yang
+// benar-benar diverifikasi — (a) klaim yang cocok dengan linimasa,
+// atau (b) linimasa berperiode yang terbaca dan tidak ada klaim yang
+// bertentangan dengannya (buktinya = tanggal-tanggal itu sendiri).
+// Klaim TANPA entri bertanggal adalah klaim tak terverifikasi → 0;
+// tidak ada klaim DAN tidak ada entri → belum ada yang bisa dinilai
+// → 0. Ini menggantikan perilaku lama "tanpa klaim/tanpa entri =
+// netral penuh" yang memberi poin dari ketiadaan bukti.
 function assessClaimConsistency(
   text: string,
   blocks: ExperienceBlock[],
@@ -1664,22 +1676,33 @@ function assessClaimConsistency(
   lang: Lang = 'id',
 ): ClaimConsistencyAssessment {
   const claim = findExperienceClaimYears(text)
+  const dated = validDatedBlocks(blocks, currentYear)
   if (claim === null) {
+    if (dated.length === 0) {
+      return {
+        score2: 0,
+        message:
+          lang === 'en'
+            ? 'There is no numeric years-of-experience claim and no dated experience entry to check it against, so claim consistency cannot be assessed yet and earns no points yet. Write a clear period on each experience entry (e.g. 2021–2024) — that timeline is the evidence this check verifies; if you also state a claim such as "5 years of experience", make sure it matches that total period.'
+            : 'Belum ada klaim lama pengalaman berbentuk angka maupun entri pengalaman berperiode yang bisa dicocokkan satu sama lain, jadi konsistensi klaim belum bisa dinilai dan belum memperoleh poin. Tulis periode yang jelas pada tiap entri pengalaman (mis. 2021–2024) — linimasa itulah bukti yang diverifikasi pemeriksaan ini; bila kamu juga menulis klaim seperti "5 tahun pengalaman", pastikan sesuai dengan total periode itu.',
+      }
+    }
+    const actual = totalExperienceYears(blocks, currentYear)
     return {
       score2: 2,
       message:
         lang === 'en'
-          ? 'No numeric claim about years of experience (e.g. "5 years of experience") was found in your CV text, so there is no claim to check against your timeline. If you make a claim like that in your summary, make sure it matches your actual total experience period.'
-          : 'Tidak ditemukan klaim lama pengalaman berbentuk angka (mis. "5 tahun pengalaman") di teks CV, jadi tidak ada klaim yang perlu dicocokkan dengan linimasa. Bila kamu menulis klaim seperti itu di ringkasan, pastikan sesuai dengan total periode pengalamanmu yang sebenarnya.',
+          ? `No numeric claim about years of experience was found in your CV text, and your timeline can be read from ${dated.length} dated ${dated.length === 1 ? 'entry' : 'entries'}${actual > 0 ? ` (about ${enYears(actual)} in total)` : ''} — there is no claim at odds with your own dates, and those dates are the evidence. If you state a claim like "5 years of experience" in your summary, make sure it matches your actual total experience period.`
+          : `Tidak ditemukan klaim lama pengalaman berbentuk angka di teks CV, dan linimasamu terbaca dari ${dated.length} entri berperiode${actual > 0 ? ` (total sekitar ${formatYears(actual)} tahun)` : ''} — tidak ada klaim yang bertentangan dengan tanggal-tanggalmu sendiri, dan tanggal-tanggal itulah buktinya. Bila kamu menulis klaim seperti "5 tahun pengalaman" di ringkasan, pastikan sesuai dengan total periode pengalamanmu yang sebenarnya.`,
     }
   }
-  if (validDatedBlocks(blocks, currentYear).length === 0) {
+  if (dated.length === 0) {
     return {
-      score2: 2,
+      score2: 0,
       message:
         lang === 'en'
-          ? `You claim ${enYears(claim)} of experience, but the periods on your experience entries have no readable years, so the claim cannot be checked yet. Write a clear period on each entry (e.g. 2021–2024) so recruiters — and this check — can verify your claim.`
-          : `Kamu mengklaim ${formatYears(claim)} tahun pengalaman, tetapi periode entri pengalamanmu tidak terbaca tahunnya sehingga klaim itu belum bisa dicocokkan. Tulis periode yang jelas pada tiap entri (mis. 2021–2024) agar rekruter — dan pemeriksaan ini — bisa memverifikasi klaimmu.`,
+          ? `You claim ${enYears(claim)} of experience, but the periods on your experience entries have no readable years, so the claim cannot be verified — points for this check are given when a claim can be checked against your timeline. Write a clear period on each entry (e.g. 2021–2024) so recruiters — and this check — can verify your claim.`
+          : `Kamu mengklaim ${formatYears(claim)} tahun pengalaman, tetapi periode entri pengalamanmu tidak terbaca tahunnya sehingga klaim itu tidak bisa diverifikasi — poin pemeriksaan ini diberikan bila klaim bisa dicocokkan dengan linimasa. Tulis periode yang jelas pada tiap entri (mis. 2021–2024) agar rekruter — dan pemeriksaan ini — bisa memverifikasi klaimmu.`,
     }
   }
   const actual = totalExperienceYears(blocks, currentYear)
@@ -1765,8 +1788,11 @@ export interface FileNameAssessment {
 
 // Nama file adalah hal pertama yang dilihat rekruter & sistem ATS
 // sebelum CV dibuka (pengetatan 2026-11-24). Hanya dinilai bila
-// pengguna mengunggah berkas; teks yang ditempel manual membuat
-// pemeriksaan ini netral penuh (tidak tampil sebagai kegagalan).
+// pengguna mengunggah berkas; untuk teks yang ditempel manual
+// pemeriksaan ini tidak terpakai sama sekali (analyzeCv tidak
+// memasukkannya ke daftar pemeriksaan — keputusan pengguna
+// 2026-11-29), jadi cabang nama-kosong di bawah hanya jaring
+// pengaman bagi pemanggil langsung fungsi ini.
 // Nama wajar = memuat kata yang menyerupai nama pelamar/posisi.
 export function assessFileName(fileName: string, lang: Lang = 'id'): FileNameAssessment {
   const trimmed = fileName.trim()
@@ -1948,6 +1974,23 @@ function scaleAspect(aspect: AspectResult, factor: number): AspectResult {
     score: checks.reduce((s, c) => s + c.score, 0),
     checks,
   }
+}
+
+// ---------- Normalisasi skor total ke skala 100 ----------
+
+// Total selalu dilaporkan pada skala 100. Bila jumlah maks aspek
+// tepat 100 (jalur umum), total adalah jumlah skor apa adanya. Bila
+// ada pemeriksaan yang tidak terpakai — nama file pada teks tempel
+// (keputusan pengguna 2026-11-29) — jumlah maks turun (98, atau 98
+// juga pada mode lowongan setelah penskalaan ×0,8), dan total
+// dinormalisasi proporsional agar skala 100 tetap berarti sama.
+// Fungsi yang sama dipakai total utama dan total per posisi agar
+// keduanya selalu sebanding.
+function normalizeTotal(aspects: AspectResult[]): number {
+  const raw = aspects.reduce((sum, a) => sum + a.score, 0)
+  const max = aspects.reduce((sum, a) => sum + a.max, 0)
+  if (max <= 0 || max === 100) return raw
+  return Math.round((raw * 100) / max)
 }
 
 // ---------- Kata kunci lowongan ----------
@@ -2464,11 +2507,11 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   // Penjaga teks kosong (pola audit 2026-11-24 yang sama seperti
   // panjang & kerapian): teks 0 kata tidak menerima poin netral —
   // belum ada CV apa pun yang bisa dinilai netral.
-  // CATATAN audit 2026-11-29: penjaga yang sama TIDAK diterapkan ke
-  // teks tanpa bagian di sini — poin netral klaim (+2) adalah bagian
-  // dari komposisi patokan CV lemah 19 yang terkunci oleh keputusan
-  // 2026-11-24, jadi menggerakkannya adalah keputusan pengguna,
-  // bukan perbaikan sepihak (bukti: gerbang itu menggeser 19 → 17).
+  // Keputusan pengguna 2026-11-29 ("poin hanya dari bukti") kini
+  // menerapkan prinsip yang sama di dalam assessClaimConsistency
+  // sendiri: tanpa klaim DAN tanpa entri berperiode, skornya 0 —
+  // patokan CV lemah memang bergeser karenanya, atas persetujuan
+  // pengguna (lihat tabel patokan baru di scripts/run-tests.ts).
   const claimConsistency = assessClaimConsistency(text, expBlocks, currentYear, lang)
   const claimScore = totalWords === 0 ? 0 : claimConsistency.score2
   const claimMessage = claimConsistency.message
@@ -2722,7 +2765,10 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   // panjangnya, dan poin "saya wajar" pada kerapian mensyaratkan
   // bagian pengalaman sebagai bukti — keduanya tidak ada pada teks
   // naratif tanpa bagian (pola yang sama dengan penjaga frasa-lemah:
-  // poin tidak diberikan dari ketiadaan bukti).
+  // poin tidak diberikan dari ketiadaan bukti). Sejak keputusan
+  // pengguna 2026-11-29 kerapian tanpa bagian bernilai 0 penuh, dan
+  // untuk teks tempel maks aspek ini 18 karena nama file tidak
+  // terpakai (lihat aspectDefs & normalizeTotal).
   // (hasAnySection didefinisikan lebih awal, bersama konsistensi
   // klaim — definisi yang sama dipakai penjaga di bagian ini.)
   // Teks kosong (0 kata) atau tanpa satu pun bagian terstruktur tidak
@@ -2747,24 +2793,28 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   const yearsScore = hasYears ? 3 : 0
 
   // Nama file CV (2026-11-24): hanya dinilai bila pengguna mengunggah
-  // berkas (options.fileName terisi); teks tempel → netral penuh.
-  // Penjaga teks kosong yang sama seperti pemeriksaan netral lainnya:
-  // teks 0 kata tidak menerima poin netral.
-  const fileNameAssessment = assessFileName(options.fileName ?? '', lang)
-  // Penjaga tanpa bagian (audit 2026-11-29, pola yang sama seperti
-  // konsistensi klaim): bila berkas benar-benar diunggah dan teksnya
-  // tidak memiliki satu pun bagian terstruktur, nama file belum
-  // dinilai — teks tempel manual (tanpa nama file) tetap netral
-  // penuh sesuai desain pemeriksaan ini.
+  // berkas (options.fileName terisi). Untuk teks tempel, pemeriksaan
+  // ini TIDAK TERPAKAI (keputusan pengguna 2026-11-29, "poin hanya
+  // dari bukti"): pemeriksaan tidak dimasukkan ke daftar pemeriksaan
+  // sama sekali, maks aspek Format turun 20 → 18, dan skor total
+  // dinormalisasi ke skala 100 pada agregasi — menggantikan perilaku
+  // lama "netral penuh +2" yang memberi poin tanpa bukti apa pun.
+  // Untuk unggahan berkas perilakunya tidak berubah, termasuk
+  // penjaga tanpa bagian (audit 2026-11-29): berkas terunggah yang
+  // teksnya tanpa satu pun bagian terstruktur → nama file belum
+  // dinilai (0), dan teks 0 kata tidak menerima poin.
   const fileNameProvided = (options.fileName ?? '').trim() !== ''
+  const fileNameAssessment = fileNameProvided
+    ? assessFileName(options.fileName ?? '', lang)
+    : null
   const fileNameScore =
-    totalWords === 0 || (fileNameProvided && !hasAnySection) ? 0 : fileNameAssessment.score2
+    totalWords === 0 || !hasAnySection ? 0 : (fileNameAssessment?.score2 ?? 0)
   const fileNameMessage =
-    totalWords > 0 && fileNameProvided && !hasAnySection
+    totalWords > 0 && !hasAnySection
       ? lang === 'en'
         ? 'Your CV has no structured sections yet, so the file name is not assessed yet. Organise your CV into sections (Summary, Experience, Education, Skills) first.'
         : 'CV-mu belum memiliki satu pun bagian terstruktur, sehingga nama file belum dinilai. Susun CV-mu ke dalam bagian (Ringkasan, Pengalaman, Pendidikan, Keahlian) terlebih dahulu.'
-      : fileNameAssessment.message
+      : (fileNameAssessment?.message ?? '')
   const bulletCount = text
     .split('\n')
     // Baris heading bernomor ("1. Pengalaman") BUKAN bullet isi —
@@ -2863,14 +2913,16 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   // pengalaman, dan tanpa bagian itu poinnya tidak bisa diperoleh dari
   // ketiadaan bukti; komponen salah eja (1 poin) tetap dinilai dari
   // seluruh teks karena buktinya memang ada di teks.
+  // Keputusan pengguna 2026-11-29 ("poin hanya dari bukti") menutup
+  // sisa kebocoran terakhir: teks tanpa bagian kini 0 penuh (bukan 1
+  // dari komponen eja) — tanpa satu pun bagian/entri, tidak ada bukti
+  // berbahasa yang bisa dinilai kerapiannya. Logika poin sebagian
+  // (2 − eja − kata ganti) hanya berjalan bila dokumen terstruktur
+  // memang ada.
   const neatnessScore =
-    totalWords === 0
+    totalWords === 0 || !hasAnySection
       ? 0
-      : !hasAnySection
-        ? typos.length > 0
-          ? 0
-          : 1
-        : Math.max(0, 2 - (typos.length > 0 ? 1 : 0) - (pronounOverused ? 1 : 0))
+      : Math.max(0, 2 - (typos.length > 0 ? 1 : 0) - (pronounOverused ? 1 : 0))
   const neatnessParts: string[] = []
   if (typos.length > 0) {
     neatnessParts.push(
@@ -2907,8 +2959,8 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
       : !hasAnySection
         ? [
             lang === 'en'
-              ? 'This CV has no structured sections at all, so the use of the pronoun "saya" in an experience section cannot be assessed and full tidiness points are not given for text without sections. Organise your CV into Summary, Experience, Education, and Skills sections so its tidiness can be fully assessed.'
-              : 'CV ini tidak memiliki satu pun bagian terstruktur, sehingga pemakaian kata ganti "saya" di bagian pengalaman tidak bisa dinilai dan poin kerapian penuh tidak diberikan untuk teks tanpa bagian. Susun CV ke dalam bagian Ringkasan, Pengalaman, Pendidikan, dan Keahlian agar kerapiannya bisa dinilai sepenuhnya.',
+              ? 'This CV has no structured sections at all, so its language tidiness cannot be assessed and earns no points yet — pronoun use and spelling are assessed from organised CV sections. Organise your CV into Summary, Experience, Education, and Skills sections so its tidiness can be assessed.'
+              : 'CV ini tidak memiliki satu pun bagian terstruktur, sehingga kerapian bahasanya belum bisa dinilai dan belum memperoleh poin — pemakaian kata ganti dan ejaan dinilai dari bagian-bagian CV yang tersusun. Susun CV ke dalam bagian Ringkasan, Pengalaman, Pendidikan, dan Keahlian agar kerapiannya bisa dinilai.',
             ...neatnessParts,
           ].join(' ')
         : neatnessParts.length > 0
@@ -2934,10 +2986,17 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
         ? lang === 'en' ? 'Years/periods are included in your history.' : 'Tahun/periode tercantum pada riwayatmu.'
         : lang === 'en' ? 'No years/periods are included. Write your work and education periods, for example 2021–2024.' : 'Tidak ada tahun/periode yang tercantum. Tulis periode kerja dan pendidikan, misalnya 2021–2024.',
     ),
-    makeCheck(
-      'nama-file', ASPECT.format, lang === 'en' ? 'CV file name' : 'Nama file CV', fileNameScore, 2,
-      fileNameMessage,
-    ),
+    // Pemeriksaan nama file hanya ada bila berkas benar-benar
+    // diunggah; teks tempel tidak memuatnya sama sekali (tidak
+    // terpakai — lihat catatan fileNameProvided di atas).
+    ...(fileNameProvided
+      ? [
+          makeCheck(
+            'nama-file', ASPECT.format, lang === 'en' ? 'CV file name' : 'Nama file CV', fileNameScore, 2,
+            fileNameMessage,
+          ),
+        ]
+      : []),
     makeCheck(
       'bullet', ASPECT.format, lang === 'en' ? 'Bullet structure' : 'Struktur bullet', bulletScore, 3,
       lang === 'en'
@@ -2961,7 +3020,9 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
     { name: ASPECT.experience, max: 28, checks: pengalamanChecks },
     { name: ASPECT.education, max: 12, checks: pendidikanChecks },
     { name: ASPECT.skills, max: 10, checks: keahlianChecks },
-    { name: ASPECT.format, max: 20, checks: formatChecks },
+    // Maks Format 18 (bukan 20) bila nama file tidak terpakai (teks
+    // tempel) — total dinormalisasi ke skala 100 pada agregasi.
+    { name: ASPECT.format, max: fileNameProvided ? 20 : 18, checks: formatChecks },
   ]
 
   const baseAspects: AspectResult[] = aspectDefs.map((a) => ({
@@ -3029,7 +3090,7 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
   }
 
   const allChecks = aspects.flatMap((a) => a.checks)
-  const total = aspects.reduce((sum, a) => sum + a.score, 0)
+  const total = normalizeTotal(aspects)
   const label =
     total >= 85
       ? lang === 'en' ? 'Ready to Apply' : 'Sangat Siap Dilamar'
@@ -3125,7 +3186,7 @@ export function analyzeCv(rawText: string, options: AnalyzeOptions = {}): Analys
         pengalaman: pengalamanCheck
           ? { score: pengalamanCheck.score, max: pengalamanCheck.max }
           : null,
-        total: variant.reduce((sum, a) => sum + a.score, 0),
+        total: normalizeTotal(variant),
       }
     })
   }

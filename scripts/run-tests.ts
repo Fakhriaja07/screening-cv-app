@@ -299,9 +299,9 @@ check('Riwayat: hapus mengosongkan storage', loadHistory(store).length === 0, 's
 // (ambang label ≥85/≥70/≥50; kata kerja aksi ≥5; hasil terukur ≥3;
 // skill ≥8; panjang ideal 220–900 kata).
 check(
-  'Standar aspek: skor patokan tanpa lowongan terkunci 96/63/19',
-  strong.total === 96 && medium.total === 63 && weak.total === 19,
-  `kuat ${strong.total}, menengah ${medium.total}, lemah ${weak.total} (harus 96/63/19; riwayat: 96/61/14 pada standar 2026-11-21 + keputusan audit 2026-11-24 — pergerakan 2026-11-24 malam dari pengetatan lima dimensi baru: kuat tetap 96 (lulus penuh semua pemeriksaan baru; bobot yang digeser saling meniadakan), menengah 61 → 63 (Pengalaman +1: kestabilan & klaim netral-penuh +4 dikurangi heading/kedalaman/frasa −3; Format +1: nama file netral +2 dikurangi periode −1), lemah 14 → 19 (Kontak +1: profesionalitas email lulus +2 dikurangi email −1; klaim netral +2; nama file netral +2 — ketiganya poin dari dimensi yang memang tidak dilanggar CV lemah, sesuai aturan netral yang disetujui))`,
+  'Standar aspek: skor patokan tanpa lowongan terkunci 96/62/14',
+  strong.total === 96 && medium.total === 62 && weak.total === 14,
+  `kuat ${strong.total}, menengah ${medium.total}, lemah ${weak.total} (harus 96/62/14; riwayat: 96/61/14 pada standar 2026-11-21 + keputusan audit 2026-11-24 — pergerakan 2026-11-24 malam dari pengetatan lima dimensi baru: kuat tetap 96 (lulus penuh semua pemeriksaan baru; bobot yang digeser saling meniadakan), menengah 61 → 63 (Pengalaman +1: kestabilan & klaim netral-penuh +4 dikurangi heading/kedalaman/frasa −3; Format +1: nama file netral +2 dikurangi periode −1), lemah 14 → 19 (Kontak +1: profesionalitas email lulus +2 dikurangi email −1; klaim netral +2; nama file netral +2 — ketiganya poin dari dimensi yang memang tidak dilanggar CV lemah, sesuai aturan netral yang disetujui). Pergerakan 2026-11-29 malam — keputusan pengguna "poin hanya dari bukti" (pengguna membuktikan sendiri teks asal-asalan memperoleh skor 5): menengah 63 → 62 dan lemah 19 → 14 karena poin dari ketiadaan bukti dicabut — konsistensi klaim tanpa klaim & tanpa entri berperiode kini 0 (lemah −2; menengah tetap lulus dari bukti linimasanya), nama file tidak lagi netral +2 untuk teks tempel melainkan tidak terpakai (maks total 98, total dinormalisasi ke 100), dan kerapian bahasa tanpa bagian kini 0 penuh (lemah −1); kuat tetap 96 karena normalisasi meniadakan hilangnya nama file (mentah 94/98 → 96) dan klaimnya terverifikasi linimasa)`,
 )
 
 check(
@@ -337,10 +337,12 @@ check(
 )
 
 check(
-  'Standar aspek: jumlah pemeriksaan 27 (29 bila posisi target diisi)',
-  strong.aspects.flatMap((a) => a.checks).length === 27 &&
-    analyzeCv(SAMPLE_CV, { targetRole: 'Data Analyst' }).aspects.flatMap((a) => a.checks).length === 29,
-  `tanpa peran ${strong.aspects.flatMap((a) => a.checks).length}, dengan peran ${analyzeCv(SAMPLE_CV, { targetRole: 'Data Analyst' }).aspects.flatMap((a) => a.checks).length}`,
+  'Standar aspek: jumlah pemeriksaan 27 untuk unggahan berkas (29 bila posisi target diisi); teks tempel 26/28 karena nama file tidak terpakai (keputusan 2026-11-29)',
+  strong.aspects.flatMap((a) => a.checks).length === 26 &&
+    analyzeCv(SAMPLE_CV, { targetRole: 'Data Analyst' }).aspects.flatMap((a) => a.checks).length === 28 &&
+    analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_Santoso.pdf' }).aspects.flatMap((a) => a.checks).length === 27 &&
+    analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_Santoso.pdf', targetRole: 'Data Analyst' }).aspects.flatMap((a) => a.checks).length === 29,
+  `teks tempel: tanpa peran ${strong.aspects.flatMap((a) => a.checks).length}, dengan peran ${analyzeCv(SAMPLE_CV, { targetRole: 'Data Analyst' }).aspects.flatMap((a) => a.checks).length}; unggahan: tanpa peran ${analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_Santoso.pdf' }).aspects.flatMap((a) => a.checks).length}, dengan peran ${analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_Santoso.pdf', targetRole: 'Data Analyst' }).aspects.flatMap((a) => a.checks).length}`,
 )
 
 // --- Pemeriksaan baru: frasa lemah & klise ---
@@ -1379,12 +1381,13 @@ check(
   `jobMatchApplied ${strong.jobMatchApplied}, jumlah aspek ${strong.aspects.length}`,
 )
 check(
-  'Standar 2026-11-21: mode lowongan — total maks tetap 100 (6 aspek diskalakan 80 + kecocokan 20)',
+  'Standar 2026-11-21: mode lowongan — total maks 100 untuk unggahan berkas (6 aspek diskalakan 80 + kecocokan 20); teks tempel 98 karena nama file tidak terpakai, total tetap dinormalisasi ke skala 100 (keputusan 2026-11-29)',
   strongJobMatch.jobMatchApplied === true &&
-    strongJobMatch.aspects.reduce((s, a) => s + a.max, 0) === 100 &&
+    strongJobMatch.aspects.reduce((s, a) => s + a.max, 0) === 98 &&
+    analyzeCv(SAMPLE_CV, { jobDesc: JOB_DATA, fileName: 'CV_Budi_Santoso.pdf' }).aspects.reduce((s, a) => s + a.max, 0) === 100 &&
     jobAspectOf(strongJobMatch)?.max === 20 &&
     strongJobMatch.aspects.length === 7,
-  `maks total ${strongJobMatch.aspects.reduce((s, a) => s + a.max, 0)}, aspek ${strongJobMatch.aspects.map((a) => `${a.name} ${a.score}/${a.max}`).join(' | ')}`,
+  `maks total tempel ${strongJobMatch.aspects.reduce((s, a) => s + a.max, 0)}, maks total unggahan ${analyzeCv(SAMPLE_CV, { jobDesc: JOB_DATA, fileName: 'CV_Budi_Santoso.pdf' }).aspects.reduce((s, a) => s + a.max, 0)}, aspek ${strongJobMatch.aspects.map((a) => `${a.name} ${a.score}/${a.max}`).join(' | ')}`,
 )
 check(
   'Standar 2026-11-21: CV kuat yang TIDAK cocok dengan lowongan turun, terjelaskan aspek lowongan',
@@ -1397,8 +1400,8 @@ check(
 )
 check(
   'Standar 2026-11-21: CV menengah yang cocok dengan lowongan > yang tidak cocok',
-  mediumJobMatch.total === 62 &&
-    mediumJobMismatch.total === 50 &&
+  mediumJobMatch.total === 61 &&
+    mediumJobMismatch.total === 49 &&
     (jobAspectOf(mediumJobMatch)?.score ?? 0) > (jobAspectOf(mediumJobMismatch)?.score ?? 0),
   `menengah+admin ${mediumJobMatch.total} (kecocokan ${jobAspectOf(mediumJobMatch)?.score}/20, ${mediumJobMatch.keywords?.percent}%), menengah+marketing ${mediumJobMismatch.total} (kecocokan ${jobAspectOf(mediumJobMismatch)?.score}/20, ${mediumJobMismatch.keywords?.percent}%)`,
 )
@@ -2414,8 +2417,8 @@ check(
 // dan cuplikan bertanda di demo tidak boleh tersisa; fitur hasil lain
 // (daftar Prioritas Perbaikan, unduh laporan PDF) tetap utuh.
 check(
-  'Penghapusan penanda: patokan skor tidak digerakkan penghapusan itu (patokan berjalan kini 96/63/19, fresh graduate 55 — pergerakan sejak penghapusan berasal dari keputusan penjaga naratif & pengetatan lima dimensi 2026-11-24, bukan dari penghapusan penanda)',
-  strong.total === 96 && medium.total === 63 && weak.total === 19 && fresh.total === 55,
+  'Penghapusan penanda: patokan skor tidak digerakkan penghapusan itu (patokan berjalan kini 96/62/14, fresh graduate 52 — pergerakan sejak penghapusan berasal dari keputusan penjaga naratif & pengetatan lima dimensi 2026-11-24 serta keputusan "poin hanya dari bukti" 2026-11-29, bukan dari penghapusan penanda)',
+  strong.total === 96 && medium.total === 62 && weak.total === 14 && fresh.total === 52,
   `kuat ${strong.total}, menengah ${medium.total}, lemah ${weak.total}, fresh ${fresh.total}`,
 )
 check(
@@ -3429,12 +3432,14 @@ check(
 
 // --- Keputusan 3: penjaga luas CV naratif tanpa bagian ---
 check(
-  'Keputusan audit 3: CV lemah tanpa bagian — panjang 0, kerapian 1, kerapian bukan lagi kekuatan (total kini 19 setelah pengetatan lima dimensi 2026-11-24)',
-  weak.total === 19 &&
+  'Keputusan audit 3 + "poin hanya dari bukti" 2026-11-29: CV lemah tanpa bagian — panjang 0, kerapian 0, klaim 0, nama file tidak terpakai (total kini 14)',
+  weak.total === 14 &&
     weakCheck('panjang')?.score === 0 &&
-    weakCheck('kerapian-bahasa')?.score === 1 &&
+    weakCheck('kerapian-bahasa')?.score === 0 &&
+    weakCheck('konsistensi-klaim')?.score === 0 &&
+    weakCheck('nama-file') === undefined &&
     !weak.strengths.some((c) => c.id === 'kerapian-bahasa'),
-  `total ${weak.total} (14 dari keputusan ini; +5 dari poin netral/lulus dimensi baru 2026-11-24: profesionalitas email +1 neto, klaim +2, nama file +2), panjang ${weakCheck('panjang')?.score}/7, kerapian ${weakCheck('kerapian-bahasa')?.score}/2`,
+  `total ${weak.total} (komposisi lama 19 kehilangan seluruh poin dari ketiadaan bukti: klaim netral +2 → 0 karena tanpa klaim & tanpa entri berperiode, nama file netral +2 → tidak terpakai untuk teks tempel, kerapian 1 → 0 karena tanpa bagian tidak ada bukti berbahasa yang bisa dinilai; sisa mentah 14/98 dinormalisasi ke skala 100), panjang ${weakCheck('panjang')?.score}/7, kerapian ${weakCheck('kerapian-bahasa')?.score}/2, klaim ${weakCheck('konsistensi-klaim')?.score}/2`,
 )
 const SECTIONLESS_TYPO_CV = `Andi Pratama
 andi.pratama@gmail.com
@@ -3452,6 +3457,84 @@ check(
   `menengah panjang ${mediumCheck('panjang')?.score}/7, kerapian ${mediumCheck('kerapian-bahasa')?.score}/2`,
 )
 
+// ---------- Keputusan pengguna 2026-11-29: "poin hanya dari bukti" ----------
+// Pengguna memasukkan kata asal-asalan "hsadbashdiasdksandsandsajndkas"
+// dan memperoleh skor 5 — kelimanya bocor dari pemeriksaan yang lulus
+// karena ketiadaan pelanggaran (klaim netral +2, nama file netral +2,
+// kerapian tanpa bagian +1). Kini: klaim hanya berpoin bila ada yang
+// terverifikasi (klaim cocok, atau linimasa berperiode sebagai bukti),
+// nama file tidak terpakai untuk teks tempel, dan kerapian tanpa
+// bagian bernilai 0.
+check(
+  'Keputusan 2026-11-29: kata asal-asalan persis laporan pengguna → total 0',
+  analyzeCv('hsadbashdiasdksandsandsajndkas').total === 0 &&
+    checkOf(analyzeCv('hsadbashdiasdksandsandsajndkas'), 'konsistensi-klaim')?.score === 0 &&
+    checkOf(analyzeCv('hsadbashdiasdksandsandsajndkas'), 'kerapian-bahasa')?.score === 0 &&
+    checkOf(analyzeCv('hsadbashdiasdksandsandsajndkas'), 'nama-file') === undefined,
+  `total ${analyzeCv('hsadbashdiasdksandsandsajndkas').total}, klaim ${checkOf(analyzeCv('hsadbashdiasdksandsandsajndkas'), 'konsistensi-klaim')?.score}/2, kerapian ${checkOf(analyzeCv('hsadbashdiasdksandsandsajndkas'), 'kerapian-bahasa')?.score}/2`,
+)
+check(
+  'Keputusan 2026-11-29: baterai input degeneratif — tidak ada poin dari pemeriksaan berbasis-ketiadaan',
+  analyzeCv('halo').total === 0 &&
+    analyzeCv('1234567890').total === 0 &&
+    analyzeCv('Budi kerja di toko').total === 0 &&
+    checkOf(analyzeCv('meja kursi langit batu sungai kertas'), 'konsistensi-klaim')?.score === 0 &&
+    checkOf(analyzeCv('meja kursi langit batu sungai kertas'), 'kerapian-bahasa')?.score === 0 &&
+    checkOf(analyzeCv('meja kursi langit batu sungai kertas'), 'nama-file') === undefined,
+  `halo ${analyzeCv('halo').total}, angka ${analyzeCv('1234567890').total}, pendek ${analyzeCv('Budi kerja di toko').total}, acak berjeda ${analyzeCv('meja kursi langit batu sungai kertas').total} (satu-satunya poin dari deteksi keberadaan kata kota "batu" pada pemeriksaan lokasi — deteksi keberadaan, bukan ketiadaan)`,
+)
+const KLAIM_MINI_CV = (ringkasan: string, entries: string) => `Klaim Nama
+klaim.nama@gmail.com | 0812-8888-9999
+
+Ringkasan
+${ringkasan}
+
+Pengalaman
+${entries}
+
+Pendidikan
+SMA Negeri 1 Jakarta (2010 - 2013)`
+check(
+  'Keputusan 2026-11-29: konsistensi klaim — klaim tanpa entri berperiode → 0 (tak terverifikasi); tanpa klaim & tanpa entri → 0; tanpa klaim dengan entri berperiode → 2 (bukti linimasa)',
+  checkOf(
+    analyzeCv(KLAIM_MINI_CV('Staf administrasi dengan pengalaman 5 tahun.', 'Admin — PT C\n- Mengelola arsip dokumen.')),
+    'konsistensi-klaim',
+  )?.score === 0 &&
+    checkOf(
+      analyzeCv(KLAIM_MINI_CV('Staf administrasi di bidang perkantoran.', 'Admin — PT C\n- Mengelola arsip dokumen.')),
+      'konsistensi-klaim',
+    )?.score === 0 &&
+    checkOf(
+      analyzeCv(KLAIM_MINI_CV('Staf administrasi di bidang perkantoran.', 'Admin — PT C (2021–2024)\n- Mengelola arsip dokumen.')),
+      'konsistensi-klaim',
+    )?.score === 2,
+  `klaim tanpa periode ${checkOf(analyzeCv(KLAIM_MINI_CV('Staf administrasi dengan pengalaman 5 tahun.', 'Admin — PT C\n- Mengelola arsip dokumen.')), 'konsistensi-klaim')?.score}/2, tanpa keduanya ${checkOf(analyzeCv(KLAIM_MINI_CV('Staf administrasi di bidang perkantoran.', 'Admin — PT C\n- Mengelola arsip dokumen.')), 'konsistensi-klaim')?.score}/2, berlinimasa tanpa klaim ${checkOf(analyzeCv(KLAIM_MINI_CV('Staf administrasi di bidang perkantoran.', 'Admin — PT C (2021–2024)\n- Mengelola arsip dokumen.')), 'konsistensi-klaim')?.score}/2`,
+)
+check(
+  'Keputusan 2026-11-29: CV asli minimal (nama + email + satu entri berperiode) tetap berpoin wajar dan tidak terkena gerbang',
+  analyzeCv(`Andi Pratama
+andi.pratama@gmail.com
+
+Pengalaman
+Kasir — Toko Berkah (2022–2024)
+- Melayani pembeli dan mengelola kasir setiap hari.`).total > 0 &&
+    checkOf(
+      analyzeCv(`Andi Pratama
+andi.pratama@gmail.com
+
+Pengalaman
+Kasir — Toko Berkah (2022–2024)
+- Melayani pembeli dan mengelola kasir setiap hari.`),
+      'konsistensi-klaim',
+    )?.score === 2,
+  `total ${analyzeCv(`Andi Pratama
+andi.pratama@gmail.com
+
+Pengalaman
+Kasir — Toko Berkah (2022–2024)
+- Melayani pembeli dan mengelola kasir setiap hari.`).total}`,
+)
+
 // ---------- Pengetatan lima dimensi baru (2026-11-24) ----------
 // Persetujuan pengguna: "Ya, tambahkan pemeriksaan baru itu" — lima
 // dimensi yang sebelumnya tidak dinilai (profesionalitas email,
@@ -3460,12 +3543,16 @@ check(
 // kuota pemeriksaan lama. Job hopping + tumpang tindih digabung dalam
 // satu pemeriksaan "kestabilan-karier" karena keduanya membaca fakta
 // linimasa yang sama. Bobot didanai dari dalam aspeknya (lihat tabel
-// komposisi di ROADMAP.md); patokan terkunci kini 96/63/19.
+// komposisi di ROADMAP.md); patokan terkunci kini 96/62/14 (bergerak
+// dari 96/63/19 oleh keputusan "poin hanya dari bukti" 2026-11-29).
 
-// --- Komposisi baru: total tetap 100, maks per pemeriksaan sesuai tabel ---
+// --- Komposisi: maks per pemeriksaan sesuai tabel; jumlah maks 100
+// untuk unggahan berkas dan 98 untuk teks tempel (nama file tidak
+// terpakai) sejak keputusan 2026-11-29 ---
 check(
-  'Pengetatan 2026-11-24: komposisi aspek tetap 100 dengan bobot baru',
-  strong.aspects.reduce((s, a) => s + a.max, 0) === 100 &&
+  'Pengetatan 2026-11-24 + 2026-11-29: komposisi aspek dengan bobot baru — unggahan 100, teks tempel 98 (Format 18, tanpa nama file)',
+  strong.aspects.reduce((s, a) => s + a.max, 0) === 98 &&
+    analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_Santoso.pdf' }).aspects.reduce((s, a) => s + a.max, 0) === 100 &&
     strongCheck('email')?.max === 6 &&
     strongCheck('hp')?.max === 5 &&
     strongCheck('email-profesional')?.max === 2 &&
@@ -3477,19 +3564,21 @@ check(
     strongCheck('konsistensi-klaim')?.max === 2 &&
     strongCheck('panjang')?.max === 7 &&
     strongCheck('periode')?.max === 3 &&
-    strongCheck('nama-file')?.max === 2 &&
+    strongCheck('nama-file') === undefined &&
+    checkOf(analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_Santoso.pdf' }), 'nama-file')?.max === 2 &&
     (strong.aspects.find((a) => a.name === 'Kontak')?.max ?? 0) === 20 &&
     (strong.aspects.find((a) => a.name === 'Pengalaman')?.max ?? 0) === 28 &&
-    (strong.aspects.find((a) => a.name === 'Format & ATS')?.max ?? 0) === 20,
-  `maks: ${strong.aspects.map((a) => `${a.name} ${a.max}`).join(' | ')}`,
+    (strong.aspects.find((a) => a.name === 'Format & ATS')?.max ?? 0) === 18 &&
+    (analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_Santoso.pdf' }).aspects.find((a) => a.name === 'Format & ATS')?.max ?? 0) === 20,
+  `maks tempel: ${strong.aspects.map((a) => `${a.name} ${a.max}`).join(' | ')}; maks unggahan: ${analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_Santoso.pdf' }).aspects.map((a) => `${a.name} ${a.max}`).join(' | ')}`,
 )
 check(
-  'Pengetatan 2026-11-24: CV kuat lulus PENUH semua pemeriksaan baru',
+  'Pengetatan 2026-11-24: CV kuat lulus PENUH semua pemeriksaan baru (nama file lulus pada jalur unggahan; teks tempel tidak memuatnya)',
   strongCheck('email-profesional')?.score === 2 &&
     strongCheck('kestabilan-karier')?.score === 2 &&
     strongCheck('konsistensi-klaim')?.score === 2 &&
-    strongCheck('nama-file')?.score === 2,
-  `kuat: email-profesional ${strongCheck('email-profesional')?.score}/2, kestabilan ${strongCheck('kestabilan-karier')?.score}/2, klaim ${strongCheck('konsistensi-klaim')?.score}/2, nama-file ${strongCheck('nama-file')?.score}/2`,
+    checkOf(analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_Santoso.pdf' }), 'nama-file')?.score === 2,
+  `kuat: email-profesional ${strongCheck('email-profesional')?.score}/2, kestabilan ${strongCheck('kestabilan-karier')?.score}/2, klaim ${strongCheck('konsistensi-klaim')?.score}/2, nama-file unggahan ${checkOf(analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_Santoso.pdf' }), 'nama-file')?.score}/2, nama-file tempel ${strongCheck('nama-file')?.score}`,
 )
 check(
   'Pengetatan 2026-11-24: contoh generik tersedia untuk keempat id pemeriksaan baru',
@@ -3686,13 +3775,13 @@ check(
   'durasi gabungan interval dipakai, bukan jumlah mentah per entri',
 )
 check(
-  'Konsistensi klaim: klaim Inggris "5 years of experience" vs linimasa 0 tahun → 0; tanpa klaim → netral 2',
+  'Konsistensi klaim: klaim Inggris "5 years of experience" vs linimasa 0 tahun → 0; tanpa klaim tetapi linimasa berperiode terbaca → lulus 2 dari bukti linimasa (kasus b, keputusan 2026-11-29)',
   checkOf(
     analyzeCv(CLAIM_CV('Data entry specialist with 5 years of experience.', 'Admin — PT C (2024)\n- Input data.')),
     'konsistensi-klaim',
   )?.score === 0 &&
     mediumCheck('konsistensi-klaim')?.score === 2,
-  `klaim Inggris ${checkOf(analyzeCv(CLAIM_CV('Data entry specialist with 5 years of experience.', 'Admin — PT C (2024)\n- Input data.')), 'konsistensi-klaim')?.score}/2, menengah (tanpa klaim) ${mediumCheck('konsistensi-klaim')?.score}/2`,
+  `klaim Inggris ${checkOf(analyzeCv(CLAIM_CV('Data entry specialist with 5 years of experience.', 'Admin — PT C (2024)\n- Input data.')), 'konsistensi-klaim')?.score}/2, menengah (tanpa klaim, berlinimasa) ${mediumCheck('konsistensi-klaim')?.score}/2`,
 )
 
 // --- 5. Nama file CV ---
@@ -3712,11 +3801,12 @@ check(
   'semua pola nama generik tertandai',
 )
 check(
-  'Nama file: ada nama tetapi sisa penanda draf (CV_Budi_final) → 1; teks tempel tanpa nama file → netral 2',
+  'Nama file: ada nama tetapi sisa penanda draf (CV_Budi_final) → 1; teks tempel tanpa nama file → pemeriksaan tidak terpakai (tidak muncul sama sekali, keputusan 2026-11-29)',
   checkOf(analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_final.pdf' }), 'nama-file')?.score === 1 &&
-    strongCheck('nama-file')?.score === 2 &&
-    (strongCheck('nama-file')?.message.includes('netral') ?? false),
-  `CV_Budi_final ${checkOf(analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_final.pdf' }), 'nama-file')?.score}/2, tanpa file ${strongCheck('nama-file')?.score}/2`,
+    strongCheck('nama-file') === undefined &&
+    !strong.strengths.some((c) => c.id === 'nama-file') &&
+    !strong.priorities.some((c) => c.id === 'nama-file'),
+  `CV_Budi_final ${checkOf(analyzeCv(SAMPLE_CV, { fileName: 'CV_Budi_final.pdf' }), 'nama-file')?.score}/2, tanpa file: pemeriksaan ${strongCheck('nama-file') === undefined ? 'tidak ada' : 'MASIH ADA'}`,
 )
 
 // ---------- Kamus bahasa Inggris (persetujuan pengguna 2026-11-25) ----------
