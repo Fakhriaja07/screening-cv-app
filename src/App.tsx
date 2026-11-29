@@ -31,7 +31,6 @@ import {
 import {
   ADMIN_CONTACT_URL,
   AI_PRICE,
-  addCredit,
   adminContactHref,
   amountForCode,
   clearPendingCode,
@@ -39,19 +38,8 @@ import {
   formatRupiah,
   getCredits,
   getOrCreatePendingCode,
-  isOrderClaimed,
-  markOrderClaimed,
   redeemTokenCode,
 } from './lib/payment'
-import {
-  checkSnapTransaction,
-  createSnapTransaction,
-  fetchPaymentConfig,
-  loadSnapJs,
-  payWithSnap,
-  type PaymentConfig,
-  type TransactionCheck,
-} from './lib/midtransClient'
 import {
   buildSummaryTemplate,
   checkSkills,
@@ -221,8 +209,6 @@ const UI_TEXT = {
     redeemLabel: 'Kode token dari admin',
     redeemChecking: 'Memeriksa…',
     redeemBtn: 'Tukarkan Kode',
-    processing: 'Memproses…',
-    autoPayBtn: 'Bayar Otomatis via QRIS',
     privacyLink: 'Kebijakan Privasi',
     termsLink: 'Syarat & Ketentuan',
     articleLink: 'Artikel: Kesalahan CV Fresh Graduate',
@@ -373,8 +359,6 @@ const UI_TEXT = {
     redeemLabel: 'Token code from the admin',
     redeemChecking: 'Checking…',
     redeemBtn: 'Redeem Code',
-    processing: 'Processing…',
-    autoPayBtn: 'Pay Automatically via QRIS',
     privacyLink: 'Privacy Policy',
     // Halaman syarat masih berbahasa Indonesia — labelnya mengakuinya
     // dengan jujur (audit 2026-11-29), seperti pasangan privasi yang
@@ -988,21 +972,6 @@ export default function App() {
   const [redeemMsg, setRedeemMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [redeemFails, setRedeemFails] = useState(0)
   const [redeemBusy, setRedeemBusy] = useState(false)
-  // Pembayaran otomatis Midtrans: mode dibaca dari /api/payment-config.
-  // null = belum selesai dimuat → perlakukan sebagai "off" (manual).
-  const [payConfig, setPayConfig] = useState<PaymentConfig | null>(null)
-  // Mode sandbox hanya boleh diuji pemilik lewat ?paytest=1; pengguna
-  // biasa tetap melihat jalur manual sampai mode production aktif.
-  const [paytest] = useState<boolean>(() => {
-    try {
-      return new URLSearchParams(window.location.search).get('paytest') === '1'
-    } catch {
-      return false
-    }
-  })
-  const [autoBusy, setAutoBusy] = useState(false)
-  const [autoMsg, setAutoMsg] = useState('')
-  const autoPollRef = useRef(false)
   const [history, setHistory] = useState<ScoreHistoryEntry[]>(() => loadHistory())
   const [prevEntry, setPrevEntry] = useState<ScoreHistoryEntry | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -1036,18 +1005,6 @@ export default function App() {
     setDownloadError('')
     loadPdfLib().catch(() => {})
   }, [aiResult])
-
-  // Mode pembayaran otomatis dibaca sekali dari server saat halaman
-  // dimuat. Gagal memuat → payConfig tetap null → jalur manual.
-  useEffect(() => {
-    let cancelled = false
-    fetchPaymentConfig().then((cfg) => {
-      if (!cancelled) setPayConfig(cfg)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   async function handleFile(file: File) {
     const seq = ++fileReadSeq.current
@@ -1203,126 +1160,6 @@ export default function App() {
       }
     } finally {
       setRedeemBusy(false)
-    }
-  }
-
-  // Polling status resmi ke server situs (yang menarik status langsung
-  // ke Midtrans) setelah Snap melaporkan selesai/menunggu. Token hanya
-  // bertambah bila server menjawab paid — callback Snap semata TIDAK
-  // pernah menambah token.
-  async function pollAutoPayment(orderId: string) {
-    if (autoPollRef.current) return
-    autoPollRef.current = true
-    const deadline = Date.now() + 120_000
-    try {
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 3000))
-        let check: TransactionCheck
-        try {
-          check = await checkSnapTransaction(orderId, lang)
-        } catch {
-          continue // Gangguan sesaat: lanjutkan polling sampai batas waktu.
-        }
-        if (check.paid) {
-          if (isOrderClaimed(orderId)) {
-            setAutoMsg(
-              lang === 'en'
-                ? 'This order has already been claimed in this browser, so no second token was added.'
-                : 'Pembayaran order ini sudah pernah diklaim di browser ini, jadi token tidak ditambah dua kali.',
-            )
-          } else if (markOrderClaimed(orderId)) {
-            setAiCredits(addCredit())
-            setPayOpen(false)
-            setAutoMsg(
-              lang === 'en'
-                ? 'Payment confirmed by Midtrans — you now have 1 more AI token. Tick the consent box below, then run the AI Analysis.'
-                : 'Pembayaran terkonfirmasi oleh Midtrans — token AI kamu bertambah 1. Centang persetujuan di bawah, lalu jalankan Analisis AI.',
-            )
-          } else {
-            setAutoMsg(
-              lang === 'en'
-                ? 'Midtrans confirmed your payment, but recording the claim failed in this browser. Please contact the admin so your token can be added manually.'
-                : 'Pembayaran terkonfirmasi oleh Midtrans, tetapi pencatatan klaim gagal di browser ini. Hubungi admin agar tokenmu ditambah manual.',
-            )
-          }
-          return
-        }
-        if (check.state === 'failed') {
-          setAutoMsg(
-            lang === 'en'
-              ? 'The payment ended without being completed (expired, cancelled, or declined). No token was added — please try paying again.'
-              : 'Pembayaran berakhir tanpa penyelesaian (kedaluwarsa, dibatalkan, atau ditolak). Tidak ada token yang ditambah — silakan coba bayar lagi.',
-          )
-          return
-        }
-      }
-      setAutoMsg(
-        lang === 'en'
-          ? `Your payment was not confirmed within 2 minutes. If you have paid, please wait a little — or contact the admin and mention order code ${orderId}.`
-          : `Pembayaran belum terkonfirmasi dalam 2 menit. Bila kamu sudah membayar, tunggu beberapa saat — atau hubungi admin dan sebutkan kode order ${orderId}.`,
-      )
-    } finally {
-      autoPollRef.current = false
-      setAutoBusy(false)
-    }
-  }
-
-  // Alur bayar otomatis: buat transaksi di server → buka Snap → setelah
-  // Snap selesai, verifikasi lewat polling status resmi (di atas).
-  async function handleAutoPay() {
-    if (autoBusy || !payConfig || payConfig.mode === 'off' || !payConfig.clientKey) return
-    const mode = payConfig.mode
-    const clientKey = payConfig.clientKey
-    setAutoBusy(true)
-    setAutoMsg(lang === 'en' ? 'Preparing your payment transaction…' : 'Menyiapkan transaksi pembayaran…')
-    try {
-      const tx = await createSnapTransaction(lang)
-      await loadSnapJs(mode, clientKey, lang)
-      setAutoMsg(
-        lang === 'en'
-          ? 'The Midtrans payment window is open — complete your payment there.'
-          : 'Jendela pembayaran Midtrans dibuka — selesaikan pembayaranmu di sana.',
-      )
-      payWithSnap(tx.token, {
-        onSuccess: () => {
-          void pollAutoPayment(tx.orderId)
-        },
-        onPending: () => {
-          setAutoMsg(
-            lang === 'en'
-              ? 'Waiting for your payment to complete — the status is checked with Midtrans automatically…'
-              : 'Menunggu pembayaranmu selesai — status diperiksa otomatis ke Midtrans…',
-          )
-          void pollAutoPayment(tx.orderId)
-        },
-        onError: () => {
-          setAutoMsg(
-            lang === 'en'
-              ? 'Midtrans could not process the payment. No token was added — please try again.'
-              : 'Pembayaran gagal diproses Midtrans. Tidak ada token yang ditambah — silakan coba lagi.',
-          )
-          setAutoBusy(false)
-        },
-        onClose: () => {
-          if (!autoPollRef.current) {
-            setAutoMsg(
-              lang === 'en'
-                ? 'The payment window was closed before the payment finished. Tokens are only added after Midtrans confirms the payment.'
-                : 'Jendela pembayaran ditutup sebelum pembayaran selesai. Token hanya bertambah setelah pembayaran terkonfirmasi oleh Midtrans.',
-            )
-            setAutoBusy(false)
-          }
-        },
-      }, lang)
-    } catch (e) {
-      setAutoMsg(
-        e instanceof Error
-          ? e.message
-          : lang === 'en'
-            ? 'Automatic payment could not be started. Please try again later.'
-            : 'Pembayaran otomatis gagal dimulai. Coba lagi nanti.',
-      )
-      setAutoBusy(false)
     }
   }
 
@@ -1733,59 +1570,6 @@ export default function App() {
     </div>
   )
 
-  // Bagian pembayaran otomatis Midtrans. Tampil menggantikan bagian
-  // manual hanya bila: mode production aktif, ATAU mode sandbox DAN
-  // URL memuat ?paytest=1 (pengujian pemilik). Selain itu pengguna
-  // tetap melihat jalur manual yang sudah berjalan.
-  const autoMode =
-    payConfig && payConfig.mode !== 'off' && payConfig.clientKey ? payConfig.mode : null
-  const autoAvailable = autoMode !== null && (autoMode === 'production' || paytest)
-  const autoPaySection = (
-    <div className="pay-box">
-      {lang === 'en' ? (
-        <p className="pay-intro">
-          AI Analysis costs <strong>{formatRupiah(AI_PRICE)} per analysis</strong> —
-          the standard analysis (the score and fix suggestions above) stays free. Pay
-          automatically via <strong>QRIS</strong> (all e-wallets &amp; mobile banking),
-          GoPay, or ShopeePay through <strong>Midtrans</strong>. Your token is only
-          added after your payment is <strong>automatically verified by
-          Midtrans</strong> — no manual confirmation needed.
-        </p>
-      ) : (
-        <p className="pay-intro">
-          Analisis AI berbayar <strong>{formatRupiah(AI_PRICE)} per analisis</strong> —
-          analisis standar (skor dan saran perbaikan di atas) tetap gratis.
-          Bayar otomatis lewat <strong>QRIS</strong> (semua e-wallet &amp; m-banking),
-          GoPay, atau ShopeePay melalui <strong>Midtrans</strong>. Token bertambah
-          hanya setelah pembayaranmu <strong>terverifikasi otomatis oleh
-          Midtrans</strong> — tidak perlu konfirmasi manual.
-        </p>
-      )}
-      {autoMode === 'sandbox' && (
-        <p className="pay-note">
-          {lang === 'en'
-            ? 'Midtrans test mode (Sandbox): this transaction is a simulation and uses no real money.'
-            : 'Mode uji Midtrans (Sandbox): transaksi ini simulasi dan tidak memakai uang sungguhan.'}
-        </p>
-      )}
-      <div className="pay-actions">
-        <button
-          className="btn btn-primary"
-          type="button"
-          onClick={handleAutoPay}
-          disabled={autoBusy}
-        >
-          {autoBusy ? t.processing : t.autoPayBtn}
-        </button>
-      </div>
-      {autoMsg && (
-        <p className="pay-note" role="status">
-          {autoMsg}
-        </p>
-      )}
-    </div>
-  )
-  const activePaySection = autoAvailable ? autoPaySection : paymentSection
 
   // Contoh personal untuk "Lihat contoh": dikutip dari snapshot teks
   // yang dianalisis (analyzedText), bukan dari kotak teks yang mungkin
@@ -2488,7 +2272,7 @@ export default function App() {
                         {payOpen ? t.buyClose : t.buyMore}
                       </button>
                     </div>
-                    {payOpen && activePaySection}
+                    {payOpen && paymentSection}
 
                     <label className="consent-row">
                       <input
@@ -2519,7 +2303,7 @@ export default function App() {
                     </div>
                   </>
                 ) : (
-                  activePaySection
+                  paymentSection
                 )}
 
                 {/* Unduh laporan dari kartu AI — satu-satunya tombol
