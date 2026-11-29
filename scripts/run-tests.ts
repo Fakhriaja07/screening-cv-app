@@ -2148,6 +2148,48 @@ check(
   'gaya .priority-toggle menjaga target sentuh minimum 44px',
 )
 check(
+  'Tampilan hasil: kartu Template, Kata Kunci, dan Riwayat memakai CollapsibleCard yang bisa dilipat (keputusan 2026-11-29)',
+  appTsxText.includes('function CollapsibleCard') &&
+    appTsxText.includes('<CollapsibleCard id="template" iconD={I.book} title={t.templateCardTitle}>') &&
+    appTsxText.includes('<CollapsibleCard id="keywords" iconD={I.target} title={t.keywordsTitle}>') &&
+    appTsxText.includes('<CollapsibleCard id="history" className="history-card" iconD={I.clock} title={t.historyTitle}>') &&
+    !appTsxText.includes('<h3><Icon d={I.book} size={18} /> {t.templateCardTitle}</h3>') &&
+    !appTsxText.includes('<h3><Icon d={I.target} size={18} /> {t.keywordsTitle}</h3>') &&
+    !appTsxText.includes('<h3><Icon d={I.clock} size={18} /> {t.historyTitle}</h3>'),
+  'ketiga kartu panjang dirender lewat CollapsibleCard, bukan lagi kartu statis berjudul h3 polos',
+)
+check(
+  'Tampilan hasil: judul kartu lipat adalah tombol aria-expanded dan isinya hanya dirender saat terbuka',
+  appTsxText.includes('className="fold-toggle"') &&
+    appTsxText.includes('aria-expanded={open}') &&
+    appTsxText.includes('aria-controls={bodyId}') &&
+    appTsxText.includes('`fold-body-${id}`') &&
+    appTsxText.includes('className="fold-body" id={bodyId}'),
+  'CollapsibleCard: tombol judul membawa aria-expanded + aria-controls ke fold-body; isi dibungkus kondisional {open && ...}',
+)
+check(
+  'Tampilan hasil: keadaan awal kartu lipat mengikuti breakpoint satu kolom 960px lewat matchMedia',
+  appTsxText.includes("const FOLD_CARD_MQ = '(max-width: 960px)'") &&
+    appTsxText.includes('window.matchMedia(FOLD_CARD_MQ).matches') &&
+    appCssText.includes('@media (max-width: 960px)'),
+  'state awal CollapsibleCard tertutup hanya bila matchMedia (max-width: 960px) cocok — breakpoint yang sama dengan .layout satu kolom di App.css',
+)
+check(
+  'Tampilan hasil: tombol lipat kartu punya target sentuh >= 44px di App.css',
+  /\.fold-toggle\s*\{[^}]*min-height: 44px/.test(appCssText),
+  'gaya .fold-toggle menjaga target sentuh minimum 44px',
+)
+check(
+  'Tampilan hasil: isi kartu lipat tidak berubah (template, daftar skill, riwayat, hapus riwayat tetap sama)',
+  appTsxText.includes('className="template-box"') &&
+    appTsxText.includes('buildSummaryTemplate(effectiveRoles[0]') &&
+    appTsxText.includes('className="skill-list"') &&
+    appTsxText.includes('className="history-list"') &&
+    appTsxText.includes('onClick={handleClearHistory}') &&
+    appTsxText.includes('className="chips-group"'),
+  'seluruh isi ketiga kartu — termasuk tombol Hapus Riwayat di dalam kartu riwayat — tetap dirender seperti sebelumnya, hanya visibilitasnya yang diatur CollapsibleCard',
+)
+check(
   'Laporan: satu tombol Unduh Laporan (PDF) di kartu AI, unduh langsung',
   appTsxText.includes('Unduh Laporan (PDF)') &&
     appTsxText.includes('ai-report-actions') &&

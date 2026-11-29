@@ -1164,6 +1164,46 @@ img {
 .priority-detail {
   padding: 0 13px 12px 49px;
 }
+/* Kartu hasil yang bisa dilipat (Template, Kata Kunci, Riwayat):
+   judul kartu adalah tombol selebar kartu dengan pola visual yang sama
+   seperti .strength-toggle / .priority-toggle; isi kartu hanya tampil
+   saat dibuka. Judul tidak lagi memakai margin bawah bawaan .card h3 —
+   jarak 14px itu dipindah ke margin atas isi agar kartu tertutup rapat. */
+.fold-card .fold-head {
+  margin-bottom: 0;
+}
+.fold-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fold-title {
+  flex: 1;
+  min-width: 0;
+}
+.fold-chev {
+  flex-shrink: 0;
+  display: flex;
+  color: var(--faint);
+}
+.fold-chev svg {
+  transition: transform 0.15s ease;
+}
+.fold-chev.open svg {
+  transform: rotate(180deg);
+}
+.fold-body {
+  margin-top: 14px;
+}
 .card-hint {
   margin: -6px 0 14px;
   font-size: 13.5px;

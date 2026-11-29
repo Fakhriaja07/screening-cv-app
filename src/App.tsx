@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import './App.css'
 import {
   analyzeCv,
@@ -561,6 +561,63 @@ function PriorityRow({
         </div>
       )}
     </li>
+  )
+}
+
+// ---------- Kartu hasil yang bisa dilipat ----------
+// Keputusan pengguna 2026-11-29: kartu hasil yang panjang (Template &
+// Daftar Skill, Kata Kunci Lowongan, Riwayat Skor) bisa dilipat agar
+// pengguna HP tidak perlu menggulir panjang — pola yang sama dengan
+// StrengthRow / PriorityRow. Judul kartu menjadi tombol selebar kartu;
+// ISI kartu tidak berubah sama sekali, hanya dirender saat terbuka.
+// Keadaan awal: tertutup di layar sempit (breakpoint 960px yang sama
+// dengan tata letak satu kolom di App.css), terbuka di layar lebar
+// seperti sebelumnya. Tombolnya berfungsi di semua lebar layar.
+const FOLD_CARD_MQ = '(max-width: 960px)'
+
+function CollapsibleCard({
+  id,
+  className,
+  iconD,
+  title,
+  children,
+}: {
+  id: string
+  className?: string
+  iconD: string
+  title: string
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState<boolean>(
+    () =>
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function' ||
+      !window.matchMedia(FOLD_CARD_MQ).matches,
+  )
+  const bodyId = `fold-body-${id}`
+  return (
+    <div className={`card fold-card${className ? ` ${className}` : ''}`}>
+      <h3 className="fold-head">
+        <button
+          type="button"
+          className="fold-toggle"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={bodyId}
+        >
+          <Icon d={iconD} size={18} />
+          <span className="fold-title">{title}</span>
+          <span className={`fold-chev${open ? ' open' : ''}`} aria-hidden="true">
+            <Icon d={I.chev} size={16} />
+          </span>
+        </button>
+      </h3>
+      {open && (
+        <div className="fold-body" id={bodyId}>
+          {children}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -1977,8 +2034,7 @@ export default function App() {
               )}
 
               {history.length > 0 && (
-                <div className="card history-card">
-                  <h3><Icon d={I.clock} size={18} /> {t.historyTitle}</h3>
+                <CollapsibleCard id="history" className="history-card" iconD={I.clock} title={t.historyTitle}>
 
                   {prevEntry && (() => {
                     const d = scoreDelta(prevEntry.total, result.total, lang)
@@ -2100,7 +2156,7 @@ export default function App() {
                   <button className="btn btn-plain history-clear" type="button" onClick={handleClearHistory}>
                     <Icon d={I.trash} size={15} /> {t.clearHistory}
                   </button>
-                </div>
+                </CollapsibleCard>
               )}
 
               {result.strengths.length > 0 && (
@@ -2135,8 +2191,7 @@ export default function App() {
               </div>
 
               {/* ----- TEMPLATE RINGKASAN & DAFTAR SKILL (Fase 2) ----- */}
-              <div className="card">
-                <h3><Icon d={I.book} size={18} /> {t.templateCardTitle}</h3>
+              <CollapsibleCard id="template" iconD={I.book} title={t.templateCardTitle}>
 
                 <h4 className="subhead">{t.templateSub}</h4>
                 <p>{t.templateIntro}</p>
@@ -2193,11 +2248,10 @@ export default function App() {
                   )
                 })}
                 <p className="ai-note">{t.skillNote}</p>
-              </div>
+              </CollapsibleCard>
 
               {result.keywords && (
-                <div className="card">
-                  <h3><Icon d={I.target} size={18} /> {t.keywordsTitle}</h3>
+                <CollapsibleCard id="keywords" iconD={I.target} title={t.keywordsTitle}>
                   {result.jobMatchApplied ? (
                     lang === 'en' ? (
                       <p>
@@ -2248,7 +2302,7 @@ export default function App() {
                         : <span className="chip">—</span>}
                     </div>
                   </div>
-                </div>
+                </CollapsibleCard>
               )}
 
               {/* ----- ANALISIS AI ----- */}
