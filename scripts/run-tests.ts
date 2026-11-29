@@ -119,6 +119,16 @@ import handler, {
   SPLIT_CALL_TIMEOUT_MS,
   FIX_BATCH_SIZE as SERVER_FIX_BATCH_SIZE,
 } from '../api/analyze-ai.js'
+import redeemHandler, {
+  MemoryRedeemStore,
+  UpstashRedeemStore,
+  normalizeTokenCodeServer,
+  redeemTokenOnServer,
+  sha256HexServer,
+  tokenStoreFromEnv,
+  PRE_USED_CODE_COUNT,
+  REDEEM_RATE_LIMIT_MAX,
+} from '../api/redeem-token.js'
 const MEDIUM_CV = `Budi Santoso
 budi.santoso@gmail.com | 0812-9876-5432 | linkedin.com/in/budisantoso
 
@@ -1608,6 +1618,179 @@ check(
   'Token: penanda terpakai bersifat per perangkat (perangkat lain = catatan baru)',
   redeemOtherDevice.ok === true && getCredits(otherDeviceStore) === 1,
   'sesuai batas jujur yang dicatat di ROADMAP',
+)
+
+// ---------- Uji validasi token di server (endpoint redeem, 2026-11-29) ----------
+// Keputusan pengguna: penukaran kode diputus server (POST
+// /api/redeem-token) dengan catatan terpakai pusat, menggantikan
+// batas per perangkat di atas. Uji di sini memakai store memori +
+// daftar induk yang sama (dibaca dari luar repo); store Upstash
+// sungguhan diuji lewat fetch tiruan.
+const batchCodesOrdered = [...batchText.matchAll(/^\s*(\d+)\.\s+(CVAI-[A-Z2-9]{6})\s*$/gm)]
+  .map((m) => ({ n: Number(m[1]), code: m[2] }))
+  .sort((a, b) => a.n - b.n)
+  .map((e) => e.code)
+const batchCode15 = batchCodesOrdered[14] ?? ''
+const batchCode16 = batchCodesOrdered[15] ?? ''
+check(
+  'Token server: daftar induk terbaca 50 kode terurut; #15/#16 tersedia untuk uji',
+  batchCodesOrdered.length === 50 && batchCode15 !== '' && batchCode16 !== '' && batchCode15 !== batchCode16,
+  `${batchCodesOrdered.length} kode`,
+)
+check(
+  'Token server: awalan terpakai = 14 kode pertama; hash #1 di dalamnya, #15 di luarnya',
+  PRE_USED_CODE_COUNT === 14 &&
+    TOKEN_CODE_HASHES.slice(0, PRE_USED_CODE_COUNT).includes(batchCode1Hash) &&
+    !TOKEN_CODE_HASHES.slice(0, PRE_USED_CODE_COUNT).includes(sha256HexServer(batchCode15)),
+  'nomor 1–14 tertolak sebagai terpakai sejak hari pertama',
+)
+check(
+  'Token server: normalisasi & hash server identik dengan sisi klien',
+  normalizeTokenCodeServer(`  ${batchCode15.toLowerCase()} `) === batchCode15 &&
+    sha256HexServer(batchCode15) === createHash('sha256').update(batchCode15, 'utf8').digest('hex'),
+  'trim + uppercase + SHA-256 hex',
+)
+
+const serverStore = new MemoryRedeemStore()
+const srvUsed1 = await redeemTokenOnServer(batchCode1, '10.0.0.1', { store: serverStore })
+check(
+  'Token server: kode #1 (sudah dibagikan sebelum server ada) → used, tanpa menyentuh store',
+  srvUsed1.outcome === 'used' && serverStore.claimedHashes().length === 0,
+  `hasil ${srvUsed1.outcome}`,
+)
+const srvOk15 = await redeemTokenOnServer(` ${batchCode15.toLowerCase()} `, '10.0.0.2', { store: serverStore })
+const srvAgain15 = await redeemTokenOnServer(batchCode15, '10.0.0.3', { store: serverStore })
+check(
+  'Token server: kode #15 sah → ok; penukaran ulang dari IP/perangkat lain → used (satu kali pakai global)',
+  srvOk15.outcome === 'ok' && srvAgain15.outcome === 'used' &&
+    serverStore.claimedHashes().includes(sha256HexServer(batchCode15)),
+  `pertama ${srvOk15.outcome}, kedua ${srvAgain15.outcome}`,
+)
+const srvOk16 = await redeemTokenOnServer(batchCode16, '10.0.0.2', { store: serverStore })
+const srvInvalid = await redeemTokenOnServer('CVAI-ZZZZZZ', '10.0.0.2', { store: serverStore })
+const srvGarbage = await redeemTokenOnServer('bukan-kode-sama-sekali', '10.0.0.2', { store: serverStore })
+check(
+  'Token server: kode #16 independen → ok; kode tak dikenal / bukan kode → invalid',
+  srvOk16.outcome === 'ok' && srvInvalid.outcome === 'invalid' && srvGarbage.outcome === 'invalid',
+  `#16 ${srvOk16.outcome}, asing ${srvInvalid.outcome}, sampah ${srvGarbage.outcome}`,
+)
+
+// Batas percobaan per IP: jatah habis oleh percobaan apa pun (termasuk
+// kode salah bentuk), IP lain tidak ikut terbakar.
+const rlStore = new MemoryRedeemStore()
+let rlLast = ''
+for (let i = 0; i < REDEEM_RATE_LIMIT_MAX; i++) {
+  rlLast = (await redeemTokenOnServer('CVAI-ZZZZZZ', '192.0.2.9', { store: rlStore })).outcome
+}
+const rlOver = await redeemTokenOnServer('CVAI-ZZZZZZ', '192.0.2.9', { store: rlStore })
+const rlOtherIp = await redeemTokenOnServer('CVAI-ZZZZZZ', '192.0.2.10', { store: rlStore })
+check(
+  'Token server: percobaan ke-(maks+1) dari satu IP → rate_limited; IP lain tetap dilayani',
+  rlLast === 'invalid' && rlOver.outcome === 'rate_limited' && rlOtherIp.outcome === 'invalid',
+  `maks ${REDEEM_RATE_LIMIT_MAX}/10 mnt`,
+)
+
+// Konfigurasi store dari env: tanpa env → null (endpoint 503); kedua
+// pasang nama integrasi Upstash diterima.
+check(
+  'Token server: tokenStoreFromEnv — kosong → null; KV_* dan UPSTASH_* → store Upstash',
+  tokenStoreFromEnv({}) === null &&
+    tokenStoreFromEnv({ KV_REST_API_URL: 'https://contoh.upstash.io', KV_REST_API_TOKEN: 'tok' }) instanceof UpstashRedeemStore &&
+    tokenStoreFromEnv({ UPSTASH_REDIS_REST_URL: 'https://contoh.upstash.io', UPSTASH_REDIS_REST_TOKEN: 'tok' }) instanceof UpstashRedeemStore &&
+    tokenStoreFromEnv({ KV_REST_API_URL: 'https://contoh.upstash.io' }) === null,
+  'pasangan URL+token wajib lengkap',
+)
+
+// Store Upstash lewat fetch tiruan: SET NX atomik + pemulihan GET bila
+// jawaban SET hilang setelah perintah tercatat.
+function fakeUpstashFetch(state: Map<string, string>, opts: { loseFirstSetReply?: boolean } = {}) {
+  let setCalls = 0
+  return async (_url: unknown, init: { body?: unknown }) => {
+    const cmd = JSON.parse(String(init?.body ?? '[]')) as string[]
+    const respond = (result: unknown) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ result }),
+    })
+    if (cmd[0] === 'SET') {
+      setCalls += 1
+      const [, key, value] = cmd
+      if (state.has(key)) return respond(null)
+      state.set(key, value)
+      if (opts.loseFirstSetReply && setCalls === 1) throw new Error('jawaban hilang')
+      return respond('OK')
+    }
+    if (cmd[0] === 'GET') return respond(state.get(cmd[1]) ?? null)
+    if (cmd[0] === 'INCR') {
+      const next = Number(state.get(cmd[1]) ?? 0) + 1
+      state.set(cmd[1], String(next))
+      return respond(next)
+    }
+    return respond(1) // EXPIRE
+  }
+}
+const upState = new Map<string, string>()
+const upStore = new UpstashRedeemStore('https://contoh.upstash.io', 'tok', fakeUpstashFetch(upState) as typeof fetch)
+const upClaim1 = await upStore.claim('hashuji', 'attempt-1')
+const upClaim2 = await upStore.claim('hashuji', 'attempt-2')
+const upState2 = new Map<string, string>()
+const upStore2 = new UpstashRedeemStore('https://contoh.upstash.io', 'tok', fakeUpstashFetch(upState2, { loseFirstSetReply: true }) as typeof fetch)
+const upRecovered = await upStore2.claim('hashuji2', 'attempt-x')
+check(
+  'Token server: klaim Upstash atomik (pertama claimed, kedua already) + pemulihan jawaban SET yang hilang',
+  upClaim1 === 'claimed' && upClaim2 === 'already' && upRecovered === 'claimed',
+  `klaim ${upClaim1}/${upClaim2}, pulih ${upRecovered}`,
+)
+
+// Handler tanpa store terkonfigurasi → 503 not_configured (fitur belum
+// aktif, tidak menukar apa pun); metode selain POST → 405.
+function fakeRedeemRes() {
+  const r = {
+    statusCode: 0,
+    body: null as unknown,
+    status(c: number) {
+      r.statusCode = c
+      return r
+    },
+    json(d: unknown) {
+      r.body = d
+    },
+    setHeader() {},
+  }
+  return r
+}
+const savedEnv: Record<string, string | undefined> = {}
+for (const k of ['KV_REST_API_URL', 'KV_REST_API_TOKEN', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN']) {
+  savedEnv[k] = process.env[k]
+  delete process.env[k]
+}
+try {
+  const res503 = fakeRedeemRes()
+  await redeemHandler(
+    { method: 'POST', headers: {}, body: { code: batchCode15 } },
+    res503 as never,
+  )
+  const res405 = fakeRedeemRes()
+  await redeemHandler({ method: 'GET', headers: {}, body: {} }, res405 as never)
+  check(
+    'Token server: handler tanpa env store → 503 not_configured (dormant aman); GET → 405',
+    res503.statusCode === 503 &&
+      (res503.body as { code?: string }).code === 'not_configured' &&
+      res405.statusCode === 405,
+    `POST ${res503.statusCode}, GET ${res405.statusCode}`,
+  )
+} finally {
+  for (const [k, v] of Object.entries(savedEnv)) {
+    if (v === undefined) delete process.env[k]
+    else process.env[k] = v
+  }
+}
+check(
+  "Token server: endpoint mengimpor daftar hash dengan ekstensi .js (aturan serverless)",
+  readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../api/redeem-token.ts'), 'utf8').includes(
+    "from '../src/lib/tokenCodes.js'",
+  ),
+  'rantai impor serverless bersih',
 )
 
 // ---------- Uji laporan unduhan (PDF langsung, jsPDF) ----------
