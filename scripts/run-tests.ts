@@ -2301,8 +2301,10 @@ check(
 )
 
 // ---------- Uji contoh hasil beranda + artikel SEO (2026-11-24) ----------
-// Bagian "Lihat Contoh Hasil" WAJIB memakai mesin asli atas teks contoh
-// yang sama yang dirender App.tsx — bukan angka yang diketik manual.
+// Patokan mesin atas dua teks contoh. Section "Lihat Contoh Hasil" yang
+// dulu merendernya di beranda DIHAPUS atas perintah pengguna 2026-11-29;
+// patokan mesinnya (58 → 96) tetap dijaga di sini sebagai patokan mesin,
+// bukan tampilan.
 const demoBefore = analyzeCv(DEMO_WEAK_CV)
 const demoAfter = analyzeCv(SAMPLE_CV)
 check(
@@ -2311,12 +2313,12 @@ check(
   `sebelum ${demoBefore.total} (${demoBefore.label}), sesudah ${demoAfter.total} (${demoAfter.label})`,
 )
 check(
-  'Contoh hasil: App.tsx menjalankan analyzeCv atas kedua teks contoh',
-  appTsxText.includes('Lihat Contoh Hasil') &&
-    appTsxText.includes('analyzeCv(DEMO_WEAK_CV)') &&
-    appTsxText.includes('analyzeCv(SAMPLE_CV)') &&
-    appTsxText.includes('Analisis CV-mu'),
-  'bagian contoh memakai mesin asli, berlabel jujur "Contoh"',
+  'Contoh hasil: section demo sudah dihapus dari App.tsx & App.css (keputusan pengguna 2026-11-29)',
+  !appTsxText.includes('Lihat Contoh Hasil') &&
+    !appTsxText.includes('DemoSection') &&
+    !appTsxText.includes('demo-section') &&
+    !appCssText.includes('.demo-'),
+  'tidak ada lagi section contoh hasil, komponen demo, atau gaya .demo-*',
 )
 const artikelPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -2441,9 +2443,8 @@ check(
 check(
   'Penghapusan penanda: fitur hasil lain tetap terpasang',
   appTsxText.includes('Prioritas Perbaikan') &&
-    appTsxText.includes('Unduh Laporan (PDF)') &&
-    appTsxText.includes('Lihat Contoh Hasil'),
-  'daftar prioritas, unduh laporan PDF, dan bagian contoh hasil tetap ada',
+    appTsxText.includes('Unduh Laporan (PDF)'),
+  'daftar prioritas dan unduh laporan PDF tetap ada',
 )
 
 // ---------- Uji penghapusan bagian "Bagaimana skor dihitung?" (2026-11-24) ----------
@@ -2461,8 +2462,10 @@ check(
 // Perintah pengguna: section penjelasan yang tidak penting ikut dihapus —
 // langkah "Cara kerja" (alur sudah jelas dari formulir) dan "Tips lolos
 // ATS" (tips generik; saran personal sudah ada di hasil pemeriksaan).
-// Yang fungsional/penopang kepercayaan (hero, contoh hasil, pembayaran
-// token, persetujuan AI, janji privasi, isi hasil) TIDAK boleh ikut hilang.
+// Yang fungsional/penopang kepercayaan (hero, pembayaran token,
+// persetujuan AI, janji privasi, isi hasil) TIDAK boleh ikut hilang.
+// (Section contoh hasil waktu itu masih dipertahankan; ia dihapus
+// terpisah atas perintah pengguna 2026-11-29.)
 check(
   'Penghapusan section lepas: tidak ada lagi langkah Cara Kerja & Tips ATS',
   !appTsxText.includes('CARA KERJA') &&
@@ -2477,10 +2480,9 @@ check(
   'Penghapusan section lepas: bagian penting tetap terpasang',
   appTsxText.includes('Skor Jujur, Saran Perbaikan Jelas') &&
     appTsxText.includes('berjalan 100% di browser') &&
-    appTsxText.includes('Lihat Contoh Hasil') &&
     appTsxText.includes('Minta Kode Token via WhatsApp') &&
     appTsxText.includes('Saya setuju teks CV dikirim ke OpenRouter'),
-  'hero + janji privasi, contoh hasil, instruksi token, dan persetujuan AI tetap ada',
+  'hero + janji privasi, instruksi token, dan persetujuan AI tetap ada',
 )
 
 // ---------- Regresi audit menyeluruh (2026-11-24) ----------

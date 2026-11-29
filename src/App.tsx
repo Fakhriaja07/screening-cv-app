@@ -52,9 +52,7 @@ import {
   type PersonalExample,
 } from './lib/personalExamples'
 import { filterRoleOptions, roleOptionLabel, type RoleOption } from './lib/roleOptions'
-import { SAMPLE_CV } from './lib/sampleCv'
 import type { Lang } from './lib/lang'
-import { DEMO_WEAK_CV } from './lib/demoCv'
 
 
 // ---------- Kamus teks antarmuka (saklar bahasa ID/EN) ----------
@@ -64,7 +62,6 @@ import { DEMO_WEAK_CV } from './lib/demoCv'
 // teks Indonesia lama tetap persis seperti sebelumnya.
 const UI_TEXT = {
   id: {
-    navSample: 'Contoh Hasil',
     navAnalyze: 'Analisis CV',
     heroTitleA: 'CV-mu sudah siap',
     heroTitleAccent: 'dikirim?',
@@ -74,23 +71,7 @@ const UI_TEXT = {
     statPoints: 'total poin',
     statAspects: 'aspek dinilai',
     statChecks: 'pemeriksaan',
-    demoBadge: 'Contoh hasil analisis',
-    demoTitle: 'Lihat Contoh Hasil',
-    demoIntro:
-      'Dua CV contoh ini dinilai dengan mesin yang sama persis dengan yang akan menilai CV-mu.',
-    demoBefore: 'Sebelum',
-    demoAfter: 'Sesudah',
-    demoNameBefore: 'CV contoh — seadanya',
-    demoNameAfter: 'CV contoh — dengan bukti hasil',
-    demoTop3: '3 prioritas perbaikan teratas dari CV ini:',
-    demoSameChecks: 'Pemeriksaan yang sama pada CV ini:',
     points: 'poin',
-    demoCaption:
-      'Selisihnya datang dari hal yang bisa kamu perbaiki juga: angka hasil kerja, kata kerja aksi, skill yang spesifik, dan kontak yang lengkap.',
-    demoDisclaimer:
-      'Contoh bawaan situs. Skornya dihitung langsung oleh mesin penilaian — bukan testimoni pengguna.',
-    demoCta: 'Analisis CV-mu',
-    demoHint: 'Analisis standar gratis — tanpa daftar, dan CV-mu tidak diunggah ke server.',
     formTitle: 'Data CV',
     step1: 'Isi CV kamu',
     dropzoneStrong: 'Tarik & letakkan file CV di sini',
@@ -212,7 +193,6 @@ const UI_TEXT = {
     articleLink: 'Artikel: Kesalahan CV Fresh Graduate',
   },
   en: {
-    navSample: 'Sample Results',
     navAnalyze: 'Analyze CV',
     heroTitleA: 'Is your CV ready to',
     heroTitleAccent: 'send?',
@@ -222,23 +202,7 @@ const UI_TEXT = {
     statPoints: 'total points',
     statAspects: 'aspects assessed',
     statChecks: 'checks',
-    demoBadge: 'Sample analysis results',
-    demoTitle: 'See Sample Results',
-    demoIntro:
-      'These are two sample CVs scored by the exact same engine that will score yours.',
-    demoBefore: 'Before',
-    demoAfter: 'After',
-    demoNameBefore: 'Sample CV — as-is',
-    demoNameAfter: 'Sample CV — with evidence of results',
-    demoTop3: 'The top 3 fixes for this CV:',
-    demoSameChecks: 'The same checks on this CV:',
     points: 'points',
-    demoCaption:
-      'The difference comes from things you can fix too: numbers that show results, action verbs, specific skills, and complete contact details.',
-    demoDisclaimer:
-      "Built-in samples. Their scores are calculated live by the scoring engine — not user testimonials.",
-    demoCta: 'Analyze Your CV',
-    demoHint: 'The standard analysis is free — no sign-up, and your CV is never uploaded to a server.',
     formTitle: 'CV Details',
     step1: 'Add your CV',
     dropzoneStrong: 'Drag & drop your CV file here',
@@ -614,111 +578,6 @@ function CollapsibleCard({
         </div>
       )}
     </div>
-  )
-}
-
-// ---------- Contoh hasil analisis (beranda) ----------
-// Dua CV contoh dianalisis langsung oleh mesin penilaian yang sama
-// (analyzeCv) saat modul dimuat — skor dan prioritasnya adalah keluaran
-// asli mesin atas teks contoh, bukan angka karangan dan bukan testimoni
-// pengguna. Fungsinya agar pengunjung bisa melihat contoh hasil sebelum
-// mengunggah CV-nya sendiri.
-const DEMO_BEFORE = analyzeCv(DEMO_WEAK_CV)
-const DEMO_AFTER = analyzeCv(SAMPLE_CV)
-// Peta pemeriksaan hasil "Sesudah" berdasarkan id, agar kartu Sesudah
-// bisa menampilkan baris pemeriksaan yang sama persis dengan tiga
-// prioritas teratas kartu Sebelum — dengan poin dari hasil sesudah
-// yang sebenarnya, bukan angka yang diketik manual.
-const DEMO_AFTER_BY_ID = new Map(
-  DEMO_AFTER.aspects.flatMap((a) => a.checks).map((c) => [c.id, c]),
-)
-
-function DemoSection({ lang = 'id' }: { lang?: Lang }) {
-  const t = UI_TEXT[lang]
-  // Versi Inggris dihitung dengan mesin yang sama (lang 'en') dan hanya
-  // dipakai saat saklar bahasa Inggris aktif; konstanta modul mode id
-  // di atas tetap menjadi sumber tampilan bawaan.
-  const demoBeforeEn = useMemo(() => analyzeCv(DEMO_WEAK_CV, { lang: 'en' }), [])
-  const demoAfterEn = useMemo(() => analyzeCv(SAMPLE_CV, { lang: 'en' }), [])
-  const before = lang === 'en' ? demoBeforeEn : DEMO_BEFORE
-  const after = lang === 'en' ? demoAfterEn : DEMO_AFTER
-  const afterById =
-    lang === 'en'
-      ? new Map(after.aspects.flatMap((a) => a.checks).map((c) => [c.id, c]))
-      : DEMO_AFTER_BY_ID
-  const delta = after.total - before.total
-  return (
-    <section className="demo-section" id="contoh" aria-label={t.demoBadge}>
-      <div className="demo-inner">
-        <div className="demo-head">
-          <span className="badge badge-soft"><Icon d={I.chart} size={14} /> {t.demoBadge}</span>
-          <h2>{t.demoTitle}</h2>
-          <p>{t.demoIntro}</p>
-        </div>
-        <div className="demo-grid">
-          <div className="card demo-card">
-            <div className="demo-card-head">
-              <span className="demo-tag demo-tag-before">{t.demoBefore}</span>
-              <span className="demo-cv-name">{t.demoNameBefore}</span>
-            </div>
-            <div className="demo-score-row">
-              <ScoreRing score={before.total} size={108} />
-              <div className="demo-score-side">
-                <p className="demo-verdict">{before.label}</p>
-                <p className="demo-note">{t.demoTop3}</p>
-                <ol className="demo-priorities">
-                  {before.priorities.slice(0, 3).map((c) => (
-                    <li key={c.id}>
-                      <strong>{c.title}</strong> — {c.score}/{c.max} {t.points}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            </div>
-          </div>
-          <div className="demo-arrow" aria-hidden="true">→</div>
-          <div className="card demo-card demo-card-after">
-            <div className="demo-card-head">
-              <span className="demo-tag demo-tag-after">{t.demoAfter}</span>
-              <span className="demo-cv-name">{t.demoNameAfter}</span>
-            </div>
-            <div className="demo-score-row">
-              <ScoreRing score={after.total} size={108} />
-              <div className="demo-score-side">
-                <p className="demo-verdict">{after.label}</p>
-                <p className="demo-delta">
-                  <Icon d={I.trendUp} size={16} />{' '}
-                  {lang === 'en'
-                    ? `Up ${delta} points from the “Before” sample`
-                    : `Naik ${delta} poin dari contoh “Sebelum”`}
-                </p>
-                <p className="demo-note">{t.demoSameChecks}</p>
-                <ol className="demo-priorities demo-priorities-after">
-                  {before.priorities.slice(0, 3).map((c) => {
-                    const a = afterById.get(c.id)
-                    return (
-                      <li key={c.id}>
-                        <strong>{c.title}</strong> — {a ? `${a.score}/${a.max}` : '–'} {t.points}
-                      </li>
-                    )
-                  })}
-                </ol>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="demo-caption">
-          <p>{t.demoCaption}</p>
-          <p className="demo-disclaimer">{t.demoDisclaimer}</p>
-        </div>
-        <div className="demo-cta">
-          <a className="btn btn-primary" href="#analisis">
-            <Icon d={I.chart} size={18} /> {t.demoCta}
-          </a>
-          <span className="ai-hint">{t.demoHint}</span>
-        </div>
-      </div>
-    </section>
   )
 }
 
@@ -1683,7 +1542,6 @@ export default function App() {
             Screening CV
           </a>
           <nav className="topbar-links" aria-label={lang === 'en' ? 'Main navigation' : 'Navigasi utama'}>
-            <a className="topbar-link" href="#contoh">{t.navSample}</a>
             <a className="btn btn-primary btn-sm" href="#analisis">{t.navAnalyze}</a>
           </nav>
           <div className="lang-switch" role="group" aria-label="Bahasa / Language">
@@ -1743,9 +1601,6 @@ export default function App() {
           </div>
         </div>
       </header>
-
-      {/* ===== CONTOH HASIL ===== */}
-      <DemoSection lang={lang} />
 
       {/* ===== LAYOUT UTAMA ===== */}
       <main className="layout" id="analisis">
