@@ -90,24 +90,14 @@ img {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.3px;
-  color: var(--ink);
   text-decoration: none;
   min-height: 44px;
-}
-.brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, var(--blue-600), var(--sky-500));
-  color: #fff;
   flex-shrink: 0;
+}
+.brand-logo {
+  height: 36px;
+  width: auto;
+  display: block;
 }
 .topbar-links {
   display: flex;

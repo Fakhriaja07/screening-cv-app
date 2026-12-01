@@ -1640,8 +1640,28 @@ export default function App() {
       <header className="topbar">
         <div className="topbar-inner">
           <a className="brand" href="#atas" aria-label={lang === 'en' ? 'Screening CV — back to top' : 'Screening CV — kembali ke atas'}>
-            <span className="brand-mark"><Icon d={I.zap} size={16} /></span>
-            Screening CV
+            <svg className="brand-logo" role="img" viewBox="0 0 272 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <g transform="translate(0, 0)">
+                <defs>
+                  <mask id="brand-scan-mask">
+                    <rect x="0" y="0" width="64" height="64" fill="white" />
+                    <circle cx="46" cy="46" r="13.5" fill="black" />
+                  </mask>
+                </defs>
+                <g mask="url(#brand-scan-mask)">
+                  <path d="M14 11 C14 8.239 16.239 6 19 6 H37 L49 18 V49 C49 51.761 46.761 54 44 54 H19 C16.239 54 14 51.761 14 49 V11 Z" fill="#4338CA" />
+                  <path d="M37 6 L49 18 H40 C38.343 18 37 16.657 37 15 V6 Z" fill="#F59E0B" />
+                  <rect x="20.5" y="19" width="12" height="3.5" rx="1.75" fill="#FFFFFF" opacity="0.92" />
+                  <rect x="20.5" y="26" width="21" height="3.5" rx="1.75" fill="#FFFFFF" opacity="0.72" />
+                  <rect x="20.5" y="33" width="16" height="3.5" rx="1.75" fill="#FFFFFF" opacity="0.72" />
+                </g>
+                <rect x="8" y="38.5" width="29" height="4" rx="2" fill="#F59E0B" />
+                <circle cx="46" cy="46" r="11" fill="#F59E0B" />
+                <path d="M41.3 46.2 L44.4 49.3 L51 42.7" fill="none" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+              </g>
+              <text x="78" y="36" fill="#0F172A" fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="27" fontWeight="700" letterSpacing="-0.025em">ScreeningCV</text>
+              <text x="79" y="54" fill="#64748B" fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="12" fontWeight="500" letterSpacing="0.03em">techip.my.id</text>
+            </svg>
           </a>
           <nav className="topbar-links" aria-label={lang === 'en' ? 'Main navigation' : 'Navigasi utama'}>
             <a className="btn btn-primary btn-sm" href="#analisis">{t.navAnalyze}</a>

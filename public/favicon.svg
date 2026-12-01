@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#4f46e5"/><path d="M18 32.5 27.5 42 46 21" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="18" y="49" width="28" height="5" rx="2.5" fill="#f59e0b"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512" fill="none">
+
+  <defs>
+    <mask id="export-scan-mask">
+      <rect x="0" y="0" width="64" height="64" fill="white" />
+      <circle cx="46" cy="46" r="13.5" fill="black" />
+    </mask>
+  </defs>
+  <g mask="url(#export-scan-mask)">
+    <path d="M14 11 C14 8.239 16.239 6 19 6 H37 L49 18 V49 C49 51.761 46.761 54 44 54 H19 C16.239 54 14 51.761 14 49 V11 Z" fill="#4338CA" />
+    <path d="M37 6 L49 18 H40 C38.343 18 37 16.657 37 15 V6 Z" fill="#F59E0B" />
+    <rect x="20.5" y="19" width="12" height="3.5" rx="1.75" fill="#FFFFFF" opacity="0.92" />
+    <rect x="20.5" y="26" width="21" height="3.5" rx="1.75" fill="#FFFFFF" opacity="0.72" />
+    <rect x="20.5" y="33" width="16" height="3.5" rx="1.75" fill="#FFFFFF" opacity="0.72" />
+  </g>
+  <rect x="8" y="38.5" width="29" height="4" rx="2" fill="#F59E0B" />
+  <circle cx="46" cy="46" r="11" fill="#F59E0B" />
+  <path d="M41.3 46.2 L44.4 49.3 L51 42.7" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>
