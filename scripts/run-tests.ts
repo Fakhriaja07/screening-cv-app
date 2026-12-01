@@ -1250,6 +1250,13 @@ check(
 )
 
 // --- Kecocokan lowongan masuk skor ---
+// Pemilihan kata kunci diubah 2026-12-01 (perintah pengguna): istilah
+// kamus skill (ROLE_SKILLS) yang muncul di lowongan kini dipilih lebih
+// dulu — frasa multi-kata sebagai frasa utuh — dan frekuensi lama hanya
+// mengisi sisa slot. Patokan yang bergerak karena perubahan ini:
+// kuat+marketing 79 → 78 (aspek 2 → 1, 11% → 6%) dan menengah+admin
+// 61 → 62 (aspek 12 → 13, 61% → 65%). Kuat+data (89, 12/20, 61%) dan
+// menengah+marketing (49, 0/20, 0%) tidak berubah.
 const strongJobMatch = analyzeCv(SAMPLE_CV, { jobDesc: JOB_DATA })
 const strongJobMismatch = analyzeCv(SAMPLE_CV, { jobDesc: JOB_MARKETING })
 const mediumJobMatch = analyzeCv(MEDIUM_CV, { jobDesc: JOB_ADMIN })
@@ -1273,15 +1280,15 @@ check(
 check(
   'Standar 2026-11-21: CV kuat yang TIDAK cocok dengan lowongan turun, terjelaskan aspek lowongan',
   strongJobMatch.total === 89 &&
-    strongJobMismatch.total === 79 &&
+    strongJobMismatch.total === 78 &&
     (jobAspectOf(strongJobMatch)?.score ?? -1) === 12 &&
-    (jobAspectOf(strongJobMismatch)?.score ?? -1) === 2 &&
+    (jobAspectOf(strongJobMismatch)?.score ?? -1) === 1 &&
     strongJobMismatch.total < strong.total - 10,
   `kuat+data ${strongJobMatch.total} (kecocokan ${jobAspectOf(strongJobMatch)?.score}/20, ${strongJobMatch.keywords?.percent}%), kuat+marketing ${strongJobMismatch.total} (kecocokan ${jobAspectOf(strongJobMismatch)?.score}/20, ${strongJobMismatch.keywords?.percent}%), tanpa lowongan ${strong.total}`,
 )
 check(
   'Standar 2026-11-21: CV menengah yang cocok dengan lowongan > yang tidak cocok',
-  mediumJobMatch.total === 61 &&
+  mediumJobMatch.total === 62 &&
     mediumJobMismatch.total === 49 &&
     (jobAspectOf(mediumJobMatch)?.score ?? 0) > (jobAspectOf(mediumJobMismatch)?.score ?? 0),
   `menengah+admin ${mediumJobMatch.total} (kecocokan ${jobAspectOf(mediumJobMatch)?.score}/20, ${mediumJobMatch.keywords?.percent}%), menengah+marketing ${mediumJobMismatch.total} (kecocokan ${jobAspectOf(mediumJobMismatch)?.score}/20, ${mediumJobMismatch.keywords?.percent}%)`,

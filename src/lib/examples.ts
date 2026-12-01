@@ -453,7 +453,7 @@ export function getCheckExample(checkId: string, lang: Lang = 'id'): CheckExampl
   return CHECK_EXAMPLES[checkId] ?? null
 }
 
-import { expandJobTitle } from './jobGlossary'
+import { expandJobTitle } from './jobGlossary.js'
 
 // ---------- Kamus skill per peran ----------
 

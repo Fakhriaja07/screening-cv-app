@@ -40,6 +40,7 @@
 
 import { expandJobTitle } from './jobGlossary.js'
 import type { Lang } from './lang.js'
+import { ROLE_SKILLS, SKILL_DISPLAY_EN } from './examples.js'
 
 export type CheckStatus = 'baik' | 'kurang' | 'buruk'
 
@@ -2042,24 +2043,130 @@ const STOPWORDS = new Set([
   'able', 'strong', 'skills', 'skill', 'knowledge', 'using', 'use', 'etc',
 ])
 
+// ---------- Istilah skill dari kamus peran ----------
+
+// Pemilihan kata kunci lowongan mendahulukan istilah yang dikenal
+// kamus skill situs sendiri (ROLE_SKILLS di examples.ts). Alasannya
+// (probe 2026-12-01): pemilih frekuensi murni mengangkat kata pengisi
+// yang paling sering muncul di teks lowongan ("lowongan", "kantor",
+// "kualifikasi", "jumlah", …) menjadi "kata kunci" yang hampir pasti
+// "belum ada" di CV mana pun, dan menggugurkan skill yang hanya
+// disebut sekali (Python, Tableau) dari 18 besar — daftar hasil
+// terlihat jauh lebih buruk daripada kecocokan sebenarnya. Kini
+// istilah kamus yang benar-benar muncul di lowongan dipilih lebih
+// dulu, dan frekuensi lama hanya mengisi sisa slot.
+interface SkillDictTerm {
+  /** Label kanonik: string skill kamus dalam huruf kecil. */
+  term: string
+  /** Semua bentuk yang dikenali: label kamus + padanan Inggrisnya
+   *  (SKILL_DISPLAY_EN) bila ada dan berbeda. Kehadiran di lowongan
+   *  maupun kecocokan di CV diterima dari bentuk mana pun; yang
+   *  dilaporkan tetap label kanonik. */
+  forms: string[]
+  phrase: boolean
+}
+
+let skillDictTermsCache: SkillDictTerm[] | null = null
+function skillDictTerms(): SkillDictTerm[] {
+  if (skillDictTermsCache) return skillDictTermsCache
+  const byTerm = new Map<string, SkillDictTerm>()
+  for (const role of ROLE_SKILLS) {
+    for (const skill of role.skills) {
+      const term = skill.toLowerCase()
+      if (byTerm.has(term)) continue
+      const forms = [term]
+      const en = SKILL_DISPLAY_EN[skill]?.toLowerCase()
+      if (en && en !== term) forms.push(en)
+      byTerm.set(term, { term, forms, phrase: term.includes(' ') })
+    }
+  }
+  skillDictTermsCache = [...byTerm.values()]
+  return skillDictTermsCache
+}
+
+// Pola batas kata utuh untuk istilah kamus — gaya yang sama dengan
+// includesWholeWord di bawah: aman untuk frasa dan istilah bertanda
+// baca (mis. "capa (tindakan korektif)"), tidak seperti \b yang gagal
+// di tepi non-huruf.
+function dictFormPattern(form: string): RegExp {
+  const escaped = form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i')
+}
+
+const MAX_JOB_KEYWORDS = 18
+
 function extractJobKeywords(jobDesc: string, cvLower: string): KeywordResult {
-  const words = jobDesc.toLowerCase().match(/[a-z0-9][a-z0-9+#.-]*/g) ?? []
+  const jobLower = jobDesc.toLowerCase()
+
+  interface SelectedKeyword {
+    label: string
+    forms: string[]
+    dict: boolean
+  }
+  const selected: SelectedKeyword[] = []
+  // Kata tunggal yang sudah tercakup di dalam frasa terpilih tidak
+  // dipilih lagi secara terpisah (mis. "data" sesudah "visualisasi
+  // data", "excel" sesudah "microsoft excel").
+  const coveredWords = new Set<string>()
+  const select = (label: string, forms: string[], dict: boolean) => {
+    selected.push({ label, forms, dict })
+    if (label.includes(' ')) {
+      for (const w of label.split(/[^a-z0-9]+/)) if (w) coveredWords.add(w)
+    }
+  }
+
+  // 1) Istilah kamus yang muncul di teks lowongan: frasa multi-kata
+  //    lebih dulu, lalu skill satu kata; di dalam kelompoknya urut
+  //    kemunculan pertama di teks lowongan.
+  const present: { dt: SkillDictTerm; index: number }[] = []
+  for (const dt of skillDictTerms()) {
+    let index = -1
+    for (const form of dt.forms) {
+      const m = dictFormPattern(form).exec(jobLower)
+      if (m) index = index === -1 ? m.index : Math.min(index, m.index)
+    }
+    if (index >= 0) present.push({ dt, index })
+  }
+  present.sort((a, b) => Number(b.dt.phrase) - Number(a.dt.phrase) || a.index - b.index)
+  for (const { dt } of present) {
+    if (selected.length >= MAX_JOB_KEYWORDS) break
+    if (!dt.phrase && coveredWords.has(dt.term)) continue
+    select(dt.term, dt.forms, true)
+  }
+
+  // 2) Sisa slot diisi pemilih frekuensi lama, persis seperti
+  //    sebelumnya (tokenisasi, stopword, urutan frekuensi lalu
+  //    alfabetis, plafon yang sama), melewati kata yang sudah
+  //    terpilih atau tercakup frasa terpilih.
+  const words = jobLower.match(/[a-z0-9][a-z0-9+#.-]*/g) ?? []
   const freq = new Map<string, number>()
   for (const w of words) {
     const clean = w.replace(/^[.-]+|[.-]+$/g, '')
     if (clean.length <= 2 || STOPWORDS.has(clean)) continue
     freq.set(clean, (freq.get(clean) ?? 0) + 1)
   }
-  const selected = [...freq.entries()]
+  const freqSelected = [...freq.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, 18)
+    .slice(0, MAX_JOB_KEYWORDS)
     .map(([w]) => w)
+  const chosenForms = new Set(selected.flatMap((s) => s.forms))
+  for (const w of freqSelected) {
+    if (selected.length >= MAX_JOB_KEYWORDS) break
+    if (chosenForms.has(w) || coveredWords.has(w)) continue
+    select(w, [w], false)
+  }
+
+  // 3) Pencocokan ke CV: istilah kamus diterima dari bentuk mana pun
+  //    dengan pola batas utuh; kata frekuensi tetap memakai pola \b
+  //    lama.
   const found: string[] = []
   const missing: string[] = []
   for (const kw of selected) {
-    const pattern = new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
-    if (pattern.test(cvLower)) found.push(kw)
-    else missing.push(kw)
+    const hit = kw.dict
+      ? kw.forms.some((form) => dictFormPattern(form).test(cvLower))
+      : new RegExp(`\\b${kw.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(cvLower)
+    if (hit) found.push(kw.label)
+    else missing.push(kw.label)
   }
   return {
     percent: selected.length ? Math.round((found.length / selected.length) * 100) : 0,
