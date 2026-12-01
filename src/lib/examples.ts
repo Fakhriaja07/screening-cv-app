@@ -987,6 +987,34 @@ export function getRoleSkills(targetRole: string, lang: Lang = 'id'): RoleSkills
   }
 }
 
+// ---------- Label posisi untuk tampilan ----------
+// Teks posisi persis seperti diketik pengguna ("fullstack", "data
+// analyst") dirender lewat resolusi nama yang sama seperti judul kartu
+// Daftar Skill (kamus peran + perluasan glosarium), agar tampil
+// konsisten di mana pun posisi disebut (catatan pemenang relevansi,
+// perbandingan per posisi): "fullstack" → "Full Stack Developer",
+// "data analyst" → "Data Analyst", "QC" → "Quality Control".
+// (Fungsi ini sebelumnya bernama historyRoleLabel di lib/history.ts;
+// modul itu dihapus bersama fitur Riwayat Skor — keputusan pengguna
+// 2026-11-29 — dan fungsi ini dipertahankan karena pemakainya di luar
+// riwayat masih hidup.)
+export function roleDisplayLabel(rawRole: string, lang: Lang = 'id'): string {
+  const raw = rawRole.trim()
+  if (!raw) return ''
+  const resolved = getRoleSkills(raw, lang)
+  if (!resolved.posisiKustom) return resolved.label
+  // Posisi tak dikenal: label resolusi adalah teks pengguna sendiri
+  // (atau perluasan glosariumnya) — tampilkan apa adanya. Satu-satunya
+  // penyesuaian: ketikan yang seluruhnya huruf kecil dirapikan
+  // kapitalisasi awal katanya agar sejajar entri lain; kapitalisasi
+  // campuran atau huruf besar dibiarkan persis seperti diketik.
+  const label = resolved.label
+  if (label === label.toLowerCase()) {
+    return label.replace(/(^|\s)(\S)/g, (_m, sep: string, ch: string) => sep + ch.toUpperCase())
+  }
+  return label
+}
+
 export interface SkillPresence {
   skill: string
   present: boolean

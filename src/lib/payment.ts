@@ -27,8 +27,17 @@
 // sendiri. Modul ini bisa diuji: fungsi menerima storage dan fetch
 // opsional (mock di Node).
 
-import type { StorageLike } from './history'
 import type { Lang } from './lang'
+
+// Bentuk minimal Web Storage agar modul bisa diuji dengan mock di Node.
+// (Sebelumnya diimpor dari lib/history.ts; modul itu dihapus bersama
+// fitur Riwayat Skor — keputusan pengguna 2026-11-29 — dan tipe ini
+// kini didefinisikan di sini, pemakai utamanya.)
+export interface StorageLike {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+  removeItem(key: string): void
+}
 
 // Harga satu Analisis AI dalam Rupiah. Satu konstanta tunggal agar mudah
 // diganti bila harga berubah.

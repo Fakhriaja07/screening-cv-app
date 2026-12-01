@@ -1775,120 +1775,6 @@ img {
   color: #312e81;
 }
 
-/* ===== Riwayat skor (Fase 1) ===== */
-.compare-box {
-  background: #f8fafc;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  padding: 12px 14px;
-  margin-bottom: 14px;
-}
-.compare-main {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: 14.5px;
-  color: #334155;
-}
-.delta-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 13px;
-  font-weight: 700;
-}
-.delta-naik {
-  background: var(--green-bg);
-  color: var(--green-dark);
-}
-.delta-turun {
-  background: var(--red-bg);
-  color: var(--red-dark);
-}
-.delta-tetap {
-  background: #f1f5f9;
-  color: var(--muted);
-}
-.aspect-deltas {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 13.5px;
-  color: var(--muted);
-}
-.aspect-deltas .ad-name {
-  font-weight: 600;
-  color: #334155;
-}
-.aspect-deltas .ad-delta {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.ad-naik {
-  color: var(--green-dark);
-}
-.ad-turun {
-  color: var(--red-dark);
-}
-.aspect-deltas-note {
-  margin-top: 10px;
-  font-size: 13.5px;
-  color: #64748b;
-}
-.history-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-.history-row {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 8px 0;
-  border-top: 1px solid var(--line-soft);
-  font-size: 13.5px;
-}
-.history-row:first-child {
-  border-top: none;
-  padding-top: 0;
-}
-.history-date {
-  color: #64748b;
-  min-width: 158px;
-}
-.history-score {
-  font-weight: 800;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.history-label {
-  color: #334155;
-  font-weight: 600;
-}
-.history-role {
-  color: var(--faint);
-}
-.history-note {
-  font-size: 12.5px;
-  color: var(--faint);
-  margin-top: 12px;
-}
-.history-clear {
-  margin-top: 4px;
-  padding: 10px 12px;
-  min-height: 44px;
-  font-size: 13.5px;
-}
-
 /* ===== Contoh perbaikan & daftar skill (Fase 2) ===== */
 .example-wrap {
   margin-top: 8px;
@@ -2144,9 +2030,6 @@ img {
   .check-head {
     flex-direction: column;
     gap: 2px;
-  }
-  .history-date {
-    min-width: 0;
   }
   .redeem-row {
     flex-direction: column;

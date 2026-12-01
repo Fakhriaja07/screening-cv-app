@@ -25,25 +25,6 @@ import {
   expandJobTitle,
   findJobAbbreviation,
 } from '../src/lib/jobGlossary'
-import {
-  addHistoryEntry,
-  aspectDeltas,
-  clearHistory,
-  compositionDiffers,
-  entryFromResult,
-  entryRoles,
-  formatHistoryDate,
-  historyRoleLabel,
-  historyVerdictLabel,
-  historyRoleSetsMatch,
-  historyRolesMatch,
-  loadHistory,
-  scoreDelta,
-  HISTORY_MAX_ENTRIES,
-  HISTORY_STORAGE_KEY,
-  type ScoreHistoryEntry,
-  type StorageLike,
-} from '../src/lib/history'
 import { SAMPLE_CV } from '../src/lib/sampleCv'
 import { DEMO_WEAK_CV } from '../src/lib/demoCv'
 import {
@@ -62,6 +43,7 @@ import {
   normalizeTokenCode,
   redeemTokenCode,
   type RedeemFetchFn,
+  type StorageLike,
 } from '../src/lib/payment'
 import { TOKEN_CODE_HASHES } from '../src/lib/tokenCodes'
 import JSZip from 'jszip'
@@ -78,6 +60,7 @@ import {
   checkSkills,
   getCheckExample,
   getRoleSkills,
+  roleDisplayLabel,
   skillDisplayName,
 } from '../src/lib/examples'
 import {
@@ -180,7 +163,12 @@ check('HP telepon kantor "021-5551234"', detectPhone('Telepon kantor 021-5551234
 check('Portofolio github.com terdeteksi', findPortfolio('github.com/Fakhriaja07') !== null, String(findPortfolio('github.com/Fakhriaja07')))
 check('Kata "portofolio" tanpa alamat', findPortfolio('Saya punya portofolio yang bagus') === null, 'harus null')
 
-// ---------- Uji riwayat skor (Fase 1) ----------
+// ---------- MockStorage bersama ----------
+// Fitur Riwayat Skor DIHAPUS atas keputusan pengguna 2026-11-29:
+// seluruh uji riwayat di blok ini (simpan/baca/batas entri/data
+// rusak/selisih skor & aspek/hapus) dicabut bersama modul
+// lib/history.ts. MockStorage dipertahankan karena uji pembayaran
+// (payment.ts) di bawah memakainya.
 class MockStorage implements StorageLike {
   private map = new Map<string, string>()
   getItem(k: string): string | null {
@@ -193,111 +181,6 @@ class MockStorage implements StorageLike {
     this.map.delete(k)
   }
 }
-
-const store = new MockStorage()
-const entry1 = entryFromResult(strong, 'Data Analyst', new Date('2026-11-19T10:00:00.000Z'))
-addHistoryEntry(entry1, store)
-const loaded1 = loadHistory(store)
-check(
-  'Riwayat: simpan → baca kembali',
-  loaded1.length === 1 &&
-    loaded1[0].total === strong.total &&
-    loaded1[0].label === strong.label &&
-    loaded1[0].role === 'Data Analyst' &&
-    loaded1[0].aspects.length === 6,
-  `entri terbaca ${loaded1.length}, total ${loaded1[0]?.total}`,
-)
-
-const storedRaw = store.getItem(HISTORY_STORAGE_KEY) ?? ''
-const storedKeys = storedRaw ? Object.keys(JSON.parse(storedRaw)[0]).sort() : []
-check(
-  'Riwayat: hanya data skor yang disimpan (tanpa teks CV)',
-  // 2026-11-28: kunci "roles" ditambahkan oleh fitur banyak posisi —
-  // isinya daftar NAMA posisi (bukan teks CV), jadi maksud uji ini
-  // (tidak ada teks CV yang disimpan) tetap utuh.
-  JSON.stringify(storedKeys) ===
-    JSON.stringify(['aspects', 'at', 'label', 'role', 'roles', 'total']) &&
-    !storedRaw.includes('Budi') &&
-    !storedRaw.toLowerCase().includes('cvtext'),
-  `kunci tersimpan: ${storedKeys.join(', ')}`,
-)
-
-const store2 = new MockStorage()
-for (let i = 1; i <= HISTORY_MAX_ENTRIES + 2; i++) {
-  const e: ScoreHistoryEntry = {
-    at: new Date(Date.UTC(2026, 10, 19, 0, i)).toISOString(),
-    total: i,
-    label: 'Uji',
-    role: '',
-    aspects: strong.aspects.map((a) => ({ name: a.name, score: a.score, max: a.max })),
-  }
-  addHistoryEntry(e, store2)
-}
-const loaded2 = loadHistory(store2)
-check(
-  `Riwayat: dibatasi ${HISTORY_MAX_ENTRIES} entri terbaru`,
-  loaded2.length === HISTORY_MAX_ENTRIES && loaded2[0].total === HISTORY_MAX_ENTRIES + 2,
-  `tersimpan ${loaded2.length} entri, teratas total ${loaded2[0]?.total}`,
-)
-
-const store3 = new MockStorage()
-store3.setItem(HISTORY_STORAGE_KEY, 'bukan-json{{{')
-let corruptOk = false
-try {
-  corruptOk = loadHistory(store3).length === 0
-} catch {
-  corruptOk = false
-}
-store3.setItem(HISTORY_STORAGE_KEY, '[123, null, {"at": 5}]')
-try {
-  corruptOk = corruptOk && loadHistory(store3).length === 0
-} catch {
-  corruptOk = false
-}
-check('Riwayat: data rusak diabaikan tanpa crash', corruptOk, 'loadHistory mengembalikan []')
-
-const dUp = scoreDelta(57, 73)
-const dDown = scoreDelta(73, 57)
-const dSame = scoreDelta(60, 60)
-check(
-  'Selisih skor naik/turun/tetap',
-  dUp.delta === 16 && dUp.direction === 'naik' && dUp.text === '+16' &&
-    dDown.delta === -16 && dDown.direction === 'turun' && dDown.text === '-16' &&
-    dSame.delta === 0 && dSame.direction === 'tetap' && dSame.text === '0',
-  `57→73 ${dUp.text} (${dUp.word}), 73→57 ${dDown.text} (${dDown.word}), 60→60 ${dSame.text} (${dSame.word})`,
-)
-
-const prevEntry: ScoreHistoryEntry = {
-  at: '2026-11-18T10:00:00.000Z',
-  total: 57,
-  label: 'Perlu Perbaikan',
-  role: '',
-  aspects: [
-    { name: 'Kontak', score: 13, max: 20 },
-    { name: 'Pengalaman', score: 18, max: 28 },
-  ],
-}
-const currEntry: ScoreHistoryEntry = {
-  at: '2026-11-19T10:00:00.000Z',
-  total: 73,
-  label: 'Sudah Bagus',
-  role: '',
-  aspects: [
-    { name: 'Kontak', score: 13, max: 20 },
-    { name: 'Pengalaman', score: 24, max: 28 },
-  ],
-}
-const aDeltas = aspectDeltas(prevEntry, currEntry)
-check(
-  'Selisih per aspek',
-  aDeltas.length === 2 &&
-    aDeltas[0].delta === 0 && aDeltas[0].direction === 'tetap' &&
-    aDeltas[1].delta === 6 && aDeltas[1].direction === 'naik' && aDeltas[1].previous === 18,
-  aDeltas.map((a) => `${a.name} ${a.previous}→${a.score} (${a.delta})`).join(' | '),
-)
-
-clearHistory(store)
-check('Riwayat: hapus mengosongkan storage', loadHistory(store).length === 0, 'setelah clearHistory terbaca 0 entri')
 
 // ---------- Rombakan penilaian berbasis aspek (2026-11-19) ----------
 // Pengetatan kuota angka (93/51/7) DIBATALKAN atas koreksi pengguna;
@@ -976,7 +859,7 @@ check(
 // "quality control" dan "qc inspector" adalah kata kunci Operator
 // Produksi, jadi tanpa entri sendiri + didahulukan kecocokan label,
 // posisi QC/QA salah teresolusi ke Operator Produksi — kartu skill,
-// konteks AI, dan label riwayatnya ikut salah. SPV Produksi tetap
+// konteks AI, dan label tampilannya ikut salah. SPV Produksi tetap
 // Operator Produksi (peran produksi terdekat yang memang benar).
 check(
   'Peran: Quality Control adalah peran kamus sendiri, bukan Operator Produksi',
@@ -985,7 +868,7 @@ check(
     getRoleSkills('QA').id === 'quality-control' &&
     getRoleSkills('Quality Control Inspector').id === 'quality-control' &&
     getRoleSkills('Quality Control', 'en').label === 'Quality Control / Quality Assurance' &&
-    historyRoleLabel('Quality Control') === 'Quality Control / Quality Assurance' &&
+    roleDisplayLabel('Quality Control') === 'Quality Control / Quality Assurance' &&
     getRoleSkills('SPV Produksi').id === 'operator-produksi' &&
     getRoleSkills('Operator Produksi').id === 'operator-produksi',
   `QC→${getRoleSkills('QC').id} "${getRoleSkills('QC').label}", SPV Produksi→${getRoleSkills('SPV Produksi').id}`,
@@ -1404,28 +1287,7 @@ check(
   `menengah+admin ${mediumJobMatch.total} (kecocokan ${jobAspectOf(mediumJobMatch)?.score}/20, ${mediumJobMatch.keywords?.percent}%), menengah+marketing ${mediumJobMismatch.total} (kecocokan ${jobAspectOf(mediumJobMismatch)?.score}/20, ${mediumJobMismatch.keywords?.percent}%)`,
 )
 
-// --- Riwayat: komposisi aspek berbeda ditangani anggun ---
-const jobEntry = entryFromResult(strongJobMatch, '', new Date('2026-11-21T10:00:00.000Z'))
-const baseEntry = entryFromResult(strong, '', new Date('2026-11-20T10:00:00.000Z'))
-let historyMixOk = false
-try {
-  const deltas = aspectDeltas(baseEntry, jobEntry)
-  const kecocokanDelta = deltas.find((a) => a.name === 'Kecocokan dengan Lowongan')
-  historyMixOk =
-    jobEntry.aspects.length === 7 &&
-    kecocokanDelta !== undefined &&
-    kecocokanDelta.previous === null &&
-    kecocokanDelta.delta === null &&
-    compositionDiffers(baseEntry, jobEntry) === true &&
-    compositionDiffers(baseEntry, entryFromResult(strong, '')) === false
-} catch {
-  historyMixOk = false
-}
-check(
-  'Standar 2026-11-21: riwayat lintas komposisi (dengan/tanpa aspek lowongan) tidak crash & terdeteksi berbeda',
-  historyMixOk,
-  `entri mode lowongan punya ${jobEntry.aspects.length} aspek; aspek baru berdelta null; compositionDiffers bekerja dua arah`,
-)
+// --- (Blok uji komposisi riwayat dicabut 2026-11-29 bersama penghapusan fitur Riwayat Skor.) ---
 
 // --- Contoh Fase 2 untuk pemeriksaan baru ---
 check(
@@ -2158,15 +2020,13 @@ check(
   'gaya .priority-toggle menjaga target sentuh minimum 44px',
 )
 check(
-  'Tampilan hasil: kartu Template, Kata Kunci, dan Riwayat memakai CollapsibleCard yang bisa dilipat (keputusan 2026-11-29)',
+  'Tampilan hasil: kartu Daftar Skill dan Kata Kunci memakai CollapsibleCard yang bisa dilipat (keputusan 2026-11-29)',
   appTsxText.includes('function CollapsibleCard') &&
     appTsxText.includes('<CollapsibleCard id="template" iconD={I.book} title={t.templateCardTitle}>') &&
     appTsxText.includes('<CollapsibleCard id="keywords" iconD={I.target} title={t.keywordsTitle}>') &&
-    appTsxText.includes('<CollapsibleCard id="history" className="history-card" iconD={I.clock} title={t.historyTitle}>') &&
     !appTsxText.includes('<h3><Icon d={I.book} size={18} /> {t.templateCardTitle}</h3>') &&
-    !appTsxText.includes('<h3><Icon d={I.target} size={18} /> {t.keywordsTitle}</h3>') &&
-    !appTsxText.includes('<h3><Icon d={I.clock} size={18} /> {t.historyTitle}</h3>'),
-  'ketiga kartu panjang dirender lewat CollapsibleCard, bukan lagi kartu statis berjudul h3 polos',
+    !appTsxText.includes('<h3><Icon d={I.target} size={18} /> {t.keywordsTitle}</h3>'),
+  'kedua kartu panjang dirender lewat CollapsibleCard, bukan lagi kartu statis berjudul h3 polos',
 )
 check(
   'Tampilan hasil: judul kartu lipat adalah tombol aria-expanded dan isinya hanya dirender saat terbuka',
@@ -2190,12 +2050,20 @@ check(
   'gaya .fold-toggle menjaga target sentuh minimum 44px',
 )
 check(
-  'Tampilan hasil: isi kartu lipat tidak berubah (daftar skill, riwayat, hapus riwayat tetap sama)',
+  'Tampilan hasil: isi kartu lipat tidak berubah (daftar skill tetap sama)',
   appTsxText.includes('className="skill-list"') &&
-    appTsxText.includes('className="history-list"') &&
-    appTsxText.includes('onClick={handleClearHistory}') &&
     appTsxText.includes('className="chips-group"'),
-  'seluruh isi ketiga kartu — termasuk tombol Hapus Riwayat di dalam kartu riwayat — tetap dirender seperti sebelumnya, hanya visibilitasnya yang diatur CollapsibleCard',
+  'isi kartu Daftar Skill & Kata Kunci tetap dirender seperti sebelumnya, hanya visibilitasnya yang diatur CollapsibleCard',
+)
+check(
+  'Penghapusan Riwayat Skor (keputusan pengguna 2026-11-29): kartu, logika, dan label riwayat hilang; data lama dibersihkan sekali jalan',
+  !appTsxText.includes('id="history"') &&
+    !appTsxText.includes('history-card') &&
+    !appTsxText.includes('historyTitle') &&
+    !appTsxText.includes('addHistoryEntry') &&
+    !appTsxText.includes('handleClearHistory') &&
+    appTsxText.includes("localStorage.removeItem('screening-cv:history:v1')"),
+  'App.tsx bebas rujukan fitur riwayat; kunci localStorage riwayat lama dihapus saat modul dimuat',
 )
 check(
   'Laporan: satu tombol Unduh Laporan (PDF) di kartu AI, unduh langsung',
@@ -3286,46 +3154,32 @@ check(
   '36 pertama lolos batas (berhenti di pemeriksaan key → 500); ke-37 → 429; bucket per IP terpisah',
 )
 
-// ---------- Uji label posisi Riwayat Skor (2026-11-26) ----------
-// Data tersimpan tetap teks mentah pengguna; hanya TAMPILAN yang
-// dinormalisasi lewat resolusi nama kartu Daftar Skill.
+// ---------- Uji label posisi tampilan (2026-11-26) ----------
+// Teks posisi mentah pengguna hanya TAMPILANnya yang dinormalisasi
+// lewat resolusi nama kartu Daftar Skill. Fungsi ini (roleDisplayLabel
+// di lib/examples.ts) dulu bernama historyRoleLabel di lib/history.ts
+// dan dipakai kartu Riwayat Skor; kartu itu dihapus 2026-11-29, tetapi
+// fungsinya tetap hidup untuk catatan pemenang relevansi &
+// perbandingan per posisi, jadi uji resolusi labelnya dipertahankan.
+// Dua uji lain di blok ini dicabut bersama fiturnya: kesamaan posisi
+// untuk spanduk (historyRolesMatch) dan spanduk perbandingan
+// sadar-posisi di App.tsx.
 check(
-  'Riwayat: label posisi tampilan diresolusi seperti judul kartu Daftar Skill',
-  historyRoleLabel('fullstack') === 'Full Stack Developer' &&
-    historyRoleLabel('data analyst') === 'Data Analyst' &&
-    historyRoleLabel('Data Analyst') === 'Data Analyst' &&
-    historyRoleLabel('QC') === 'Quality Control / Quality Assurance' &&
-    historyRoleLabel('') === '',
-  `"fullstack"→"${historyRoleLabel('fullstack')}", "data analyst"→"${historyRoleLabel('data analyst')}", "QC"→"${historyRoleLabel('QC')}"`,
+  'Label posisi: tampilan diresolusi seperti judul kartu Daftar Skill',
+  roleDisplayLabel('fullstack') === 'Full Stack Developer' &&
+    roleDisplayLabel('data analyst') === 'Data Analyst' &&
+    roleDisplayLabel('Data Analyst') === 'Data Analyst' &&
+    roleDisplayLabel('QC') === 'Quality Control / Quality Assurance' &&
+    roleDisplayLabel('') === '',
+  `"fullstack"→"${roleDisplayLabel('fullstack')}", "data analyst"→"${roleDisplayLabel('data analyst')}", "QC"→"${roleDisplayLabel('QC')}"`,
 )
 check(
-  'Riwayat: posisi tak dikenal tampil apa adanya; ketikan serba kecil dirapikan kapitalnya',
-  historyRoleLabel('petugas parkir') === 'Petugas Parkir' &&
-    historyRoleLabel('Staff Gudang') === 'Staff Gudang' &&
-    historyRoleLabel('WH') === 'Staf Gudang' &&
-    historyRoleLabel('SPV Produksi') === 'Operator Produksi',
+  'Label posisi: posisi tak dikenal tampil apa adanya; ketikan serba kecil dirapikan kapitalnya',
+  roleDisplayLabel('petugas parkir') === 'Petugas Parkir' &&
+    roleDisplayLabel('Staff Gudang') === 'Staff Gudang' &&
+    roleDisplayLabel('WH') === 'Staf Gudang' &&
+    roleDisplayLabel('SPV Produksi') === 'Operator Produksi',
   'teks kustom tidak diganti (WH→perluasan glosarium); "SPV Produksi" cocok langsung ke kamus lewat kata "produksi" — persis perilaku kartu Daftar Skill',
-)
-check(
-  'Riwayat: kesamaan posisi untuk spanduk dihitung dari label resolusi',
-  historyRolesMatch('data analyst', 'Data Analyst') === true &&
-    historyRolesMatch('fullstack', 'Full Stack Developer') === true &&
-    historyRolesMatch('fullstack', 'Data Analyst') === false &&
-    historyRolesMatch('', '') === true &&
-    historyRolesMatch('Data Analyst', '') === false,
-  'beda ejaan posisi yang sama tetap cocok; beda posisi (atau satu kosong) tidak',
-)
-check(
-  'Riwayat: spanduk perbandingan sadar-posisi (label resolusi + cabang Beda posisi)',
-  // 2026-11-28: perbandingan kini berbasis HIMPUNAN posisi
-  // (historyRoleSetsMatch atas entryRoles) — himpunan berbeda = Beda
-  // posisi, persis maksud uji ini sebelumnya untuk posisi tunggal.
-  appTsxText.includes('historyRoleSetsMatch(') &&
-    appTsxText.includes('entryRoles(prevEntry)') &&
-    appTsxText.includes('Beda posisi') &&
-    appTsxText.includes('historyRoleLabel(e.role)') &&
-    appTsxText.includes('Posisi targetnya berbeda dari cek terakhir'),
-  'delta skor & per aspek hanya untuk himpunan posisi sama; baris riwayat memakai historyRoleLabel',
 )
 
 // --- Audit 13: sanitasi teks PDF (encoding WinAnsi jsPDF) ---
@@ -4568,8 +4422,8 @@ check(
     expandJobTitle('K3', 'en') === 'Occupational Health and Safety' &&
       expandJobTitle('WH', 'en') === 'Warehouse Staff' &&
       expandJobTitle('K3') === 'Keselamatan dan Kesehatan Kerja' &&
-      historyRoleLabel('WH', 'en') === 'Warehouse Staff' &&
-      historyRoleLabel('WH') === 'Staf Gudang',
+      roleDisplayLabel('WH', 'en') === 'Warehouse Staff' &&
+      roleDisplayLabel('WH') === 'Staf Gudang',
     `K3 en: ${expandJobTitle('K3', 'en')}; WH en: ${expandJobTitle('WH', 'en')}`,
   )
 
@@ -4586,25 +4440,9 @@ check(
     `${sharedIds.length} contoh personal dibandingkan; kutipan identik`,
   )
 
-  check(
-    'i18n: riwayat — kata delta, tanggal, dan perbandingan lintas bahasa',
-    scoreDelta(57, 73, 'en').word === 'Up' &&
-      scoreDelta(73, 57, 'en').word === 'Down' &&
-      scoreDelta(60, 60, 'en').word === 'Unchanged' &&
-      formatHistoryDate('2026-05-21T10:00:00', 'en').includes('May') &&
-      formatHistoryDate('2026-05-21T10:00:00').includes('Mei'),
-    `en: ${formatHistoryDate('2026-05-21T10:00:00', 'en')}; id: ${formatHistoryDate('2026-05-21T10:00:00')}`,
-  )
-
-  const idEntry = entryFromResult(strong, 'Data Analyst')
-  const enEntry = entryFromResult(analyzeCv(SAMPLE_CV, { lang: 'en' }), 'Data Analyst')
-  const crossDeltas = aspectDeltas(idEntry, enEntry)
-  check(
-    'i18n: entri riwayat lintas bahasa tetap terbandingkan (nama aspek kanonik)',
-    crossDeltas.every((a) => a.previous !== null && a.delta === 0) &&
-      !compositionDiffers(idEntry, enEntry),
-    `${crossDeltas.length} aspek terpasangkan lintas bahasa`,
-  )
+  // (Dua uji i18n riwayat — kata delta/tanggal & perbandingan entri
+  // lintas bahasa — dicabut 2026-11-29 bersama penghapusan fitur
+  // Riwayat Skor.)
 
   check(
     'i18n: teks WhatsApp & laporan mengikuti bahasa antarmuka, nominal tidak berubah',
@@ -4896,33 +4734,8 @@ check(
     `tanpa lowongan: keywords ${analyzeCv(SAMPLE_CV).keywords}; dengan lowongan: ${analyzeCv(SAMPLE_CV, { jobDesc: JOB_DATA }).keywords?.total} kata kunci`,
   )
 
-  // Riwayat: entri menyimpan seluruh daftar; himpunan dibandingkan utuh.
-  const multiEntry = entryFromResult(
-    multiSecondBest,
-    'Data Analyst',
-    new Date('2026-11-28T10:00:00.000Z'),
-    ['Data Analyst', 'Administrasi'],
-  )
-  const legacyEntry: ScoreHistoryEntry = {
-    at: '2026-11-20T10:00:00.000Z',
-    total: 50,
-    label: 'Perlu Perbaikan',
-    role: 'Data Analyst',
-    aspects: [],
-  }
-  check(
-    'Banyak posisi: riwayat menyimpan seluruh daftar posisi; entri lama terbaca dari role',
-    JSON.stringify(multiEntry.roles) === JSON.stringify(['Data Analyst', 'Administrasi']) &&
-      multiEntry.role === 'Data Analyst' &&
-      JSON.stringify(entryRoles(multiEntry)) ===
-        JSON.stringify(['Data Analyst', 'Administrasi']) &&
-      JSON.stringify(entryRoles(legacyEntry)) === JSON.stringify(['Data Analyst']) &&
-      historyRoleSetsMatch(['Data Analyst', 'Administrasi'], ['Administrasi', 'Data Analyst']) &&
-      !historyRoleSetsMatch(['Data Analyst', 'Administrasi'], ['Data Analyst']) &&
-      historyRoleSetsMatch(['data analyst'], ['Data Analyst']) &&
-      historyRoleSetsMatch([], []),
-    'urutan tidak penting; beda himpunan = beda posisi; label glosarium disamakan',
-  )
+  // (Uji penyimpanan daftar posisi di riwayat dicabut 2026-11-29
+  // bersama penghapusan fitur Riwayat Skor.)
 }
 
 // ---------- Perbandingan per posisi (total hipotetis per posisi) — 2026-11-29 ----------
@@ -5267,15 +5080,8 @@ Saya belum memiliki sertifikat apa pun saat ini.`,
   // (12) Template ringkasan EN — asersinya dicabut bersama penghapusan
   // fitur Template Ringkasan (keputusan pengguna 2026-11-29).
 
-  // (13) Label vonis riwayat diterjemahkan saat dirender, dua arah,
-  // label tak dikenal diteruskan apa adanya.
-  check(
-    'Audit 2026-11-29: label vonis riwayat mengikuti bahasa tampilan',
-    historyVerdictLabel('Sangat Siap Dilamar', 'en') === 'Ready to Apply' &&
-      historyVerdictLabel('Ready to Apply', 'id') === 'Sangat Siap Dilamar' &&
-      historyVerdictLabel('Label Lain', 'en') === 'Label Lain',
-    'ID→EN, EN→ID, dan label asing diteruskan utuh',
-  )
+  // (13) Label vonis riwayat — asersinya dicabut bersama penghapusan
+  // fitur Riwayat Skor (keputusan pengguna 2026-11-29).
 
   // (14) adminContactHref menolak kode nominal di luar 1–99: kode 150
   // menghasilkan tautan yang sama dengan tanpa kode (bukan "Rp5.150").
@@ -5677,7 +5483,7 @@ check(
 // (S8) Struktural: perbaikan interaksi App.tsx terpasang.
 const sweepHandleAnalyzeSrc = appTsxText.slice(
   appTsxText.indexOf('function handleAnalyze'),
-  appTsxText.indexOf('function handleClearHistory'),
+  appTsxText.indexOf('function handleReset'),
 )
 const sweepHandleResetSrc = appTsxText.slice(
   appTsxText.indexOf('function handleReset'),
@@ -5688,10 +5494,9 @@ const sweepHandleRedeemSrc = appTsxText.slice(
   appTsxText.indexOf('async function handleAiAnalyze'),
 )
 check(
-  'Sapuan bug: App — hasil AI direset saat analisis baru, riwayat anti-duplikat, skill dari snapshot, analisis terkunci saat baca berkas, redeem punya catch + Enter, ganti bahasa menganalisis ulang',
+  'Sapuan bug: App — hasil AI direset saat analisis baru, skill dari snapshot, analisis terkunci saat baca berkas, redeem punya catch + Enter, ganti bahasa menganalisis ulang',
   sweepHandleAnalyzeSrc.includes('setAiResult(null)') &&
     sweepHandleAnalyzeSrc.includes('aiRunRef.current += 1') &&
-    sweepHandleAnalyzeSrc.includes('isSameAsTop') &&
     sweepHandleResetSrc.includes('fileReadSeq.current += 1') &&
     sweepHandleRedeemSrc.includes('} catch {') &&
     appTsxText.includes('checkSkills(analyzedText, roleSkills.skills)') &&

@@ -9,21 +9,6 @@ import {
   type CheckItem,
 } from './lib/analyze'
 import {
-  addHistoryEntry,
-  aspectDeltas,
-  clearHistory,
-  compositionDiffers,
-  entryFromResult,
-  entryRoles,
-  formatHistoryDate,
-  historyRoleLabel,
-  historyVerdictLabel,
-  historyRoleSetsMatch,
-  loadHistory,
-  scoreDelta,
-  type ScoreHistoryEntry,
-} from './lib/history'
-import {
   buildAiFixContext,
   buildAiRoleContexts,
   runAiAnalysis,
@@ -45,6 +30,7 @@ import {
   checkSkills,
   getCheckExample,
   getRoleSkills,
+  roleDisplayLabel,
   skillDisplayName,
 } from './lib/examples'
 import {
@@ -59,6 +45,16 @@ import {
 } from './lib/roleOptions'
 import type { Lang } from './lib/lang'
 
+// Pembersihan data yatim (keputusan pengguna 2026-11-29: fitur Riwayat
+// Skor dihapus dari situs): kunci localStorage riwayat lama dihapus
+// sekali jalan saat modul dimuat, agar skor lama tidak tertinggal
+// tanpa guna di peramban pengguna. removeItem pada kunci yang sudah
+// tidak ada tidak berpengaruh, jadi aman dijalankan pada tiap muat.
+try {
+  localStorage.removeItem('screening-cv:history:v1')
+} catch {
+  // Penyimpanan tidak tersedia — tidak ada yang perlu dibersihkan.
+}
 
 // Batas panjang Analisis AI — cermin dari MAX_CV_CHARS dan
 // MAX_JOBDESC_CHARS di api/analyze-ai.ts (jaga agar tetap sama).
@@ -138,16 +134,6 @@ const UI_TEXT = {
     top3Title: '3 Hal Terpenting',
     top3Hint:
       'Kalau waktumu terbatas, mulai dari tiga ini — dampaknya paling besar ke skormu. Rincian lengkapnya ada di bagian Prioritas Perbaikan di bawah.',
-    historyTitle: 'Riwayat Skor',
-    lastCheck: 'Cek terakhir',
-    now: 'Sekarang',
-    diffRole: 'Beda posisi',
-    noRole: 'tanpa posisi target',
-    forRole: 'untuk',
-    aspectsSame: 'Semua aspek sama seperti cek terakhir.',
-    historyNote:
-      'Riwayat hanya menyimpan skor dan tanggal — tanpa teks CV. Riwayat tersimpan di perangkat ini saja (localStorage) dan tidak dikirim ke server.',
-    clearHistory: 'Hapus riwayat',
     strengthsTitle: 'Kekuatan',
     prioritiesTitle: 'Prioritas Perbaikan',
     prioritiesEmpty:
@@ -266,16 +252,6 @@ const UI_TEXT = {
     top3Title: 'Top 3 Things That Matter Most',
     top3Hint:
       'Short on time? Start with these three — they move your score the most. The full details are in the Top Fixes section below.',
-    historyTitle: 'Score History',
-    lastCheck: 'Last check',
-    now: 'Now',
-    diffRole: 'Different position',
-    noRole: 'with no target position',
-    forRole: 'for',
-    aspectsSame: 'Every aspect is the same as your last check.',
-    historyNote:
-      'History only stores scores and dates — never your CV text. It is kept on this device only (localStorage) and is not sent to a server.',
-    clearHistory: 'Clear history',
     strengthsTitle: 'Strengths',
     prioritiesTitle: 'Top Fixes',
     prioritiesEmpty:
@@ -362,10 +338,7 @@ const I = {
   chev: 'M6 9l6 6 6-6',
   spark: 'M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4L12 3zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z',
   trendUp: 'M23 6L13.5 15.5L8.5 10.5L1 18M17 6h6v6',
-  trendDown: 'M23 18L13.5 8.5L8.5 13.5L1 6M17 18h6v-6',
   minus: 'M5 12h14',
-  clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
-  trash: 'M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6',
 }
 
 // ---------- Ring skor beranimasi ----------
@@ -535,8 +508,8 @@ function PriorityRow({
 }
 
 // ---------- Kartu hasil yang bisa dilipat ----------
-// Keputusan pengguna 2026-11-29: kartu hasil yang panjang (Template &
-// Daftar Skill, Kata Kunci Lowongan, Riwayat Skor) bisa dilipat agar
+// Keputusan pengguna 2026-11-29: kartu hasil yang panjang (Daftar
+// Skill, Kata Kunci Lowongan) bisa dilipat agar
 // pengguna HP tidak perlu menggulir panjang — pola yang sama dengan
 // StrengthRow / PriorityRow. Judul kartu menjadi tombol selebar kartu;
 // ISI kartu tidak berubah sama sekali, hanya dirender saat terbuka.
@@ -978,8 +951,6 @@ export default function App() {
   const [redeemMsg, setRedeemMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [redeemFails, setRedeemFails] = useState(0)
   const [redeemBusy, setRedeemBusy] = useState(false)
-  const [history, setHistory] = useState<ScoreHistoryEntry[]>(() => loadHistory())
-  const [prevEntry, setPrevEntry] = useState<ScoreHistoryEntry | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const resultRef = useRef<HTMLDivElement>(null)
   const aiStartRef = useRef(0)
@@ -1110,35 +1081,9 @@ export default function App() {
     setAnalyzedJobDesc(jobDesc)
     setAnalyzedFileName(usedFileName)
     setAnalysisDate(new Date())
-    // Fase 1: simpan skor ke riwayat perangkat (hanya skor — teks CV tidak
-    // disimpan) dan ingat entri sebelumnya untuk perbandingan sebelum → sesudah.
-    // Entri kini menyimpan SELURUH daftar posisi (roles), bukan hanya utama.
-    // Analisis yang hasilnya PERSIS sama dengan entri teratas (klik
-    // ganda / klik ulang tanpa perubahan) tidak ditambahkan lagi
-    // (sapuan bug 2026-11-29): duplikatnya memenuhi riwayat dan
-    // mendorong entri lama yang berguna keluar dari batas 10.
-    const newEntry = entryFromResult(res, roles[0] ?? '', new Date(), roles)
-    const currentHistory = loadHistory()
-    const topEntry = currentHistory[0] ?? null
-    setPrevEntry(topEntry)
-    const isSameAsTop =
-      topEntry !== null &&
-      topEntry.total === newEntry.total &&
-      historyRoleSetsMatch(entryRoles(topEntry), roles) &&
-      topEntry.aspects.length === newEntry.aspects.length &&
-      topEntry.aspects.every(
-        (a, i) => a.score === newEntry.aspects[i].score && a.max === newEntry.aspects[i].max,
-      )
-    setHistory(isSameAsTop ? currentHistory : addHistoryEntry(newEntry))
     requestAnimationFrame(() => {
       resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
-  }
-
-  function handleClearHistory() {
-    clearHistory()
-    setHistory([])
-    setPrevEntry(null)
   }
 
   function handleReset() {
@@ -1171,7 +1116,6 @@ export default function App() {
     setAiStageRole('')
     setAiRunDone(false)
     setAiElapsed(0)
-    setPrevEntry(null)
   }
 
   // QRIS manual + kode token: pengguna membayar, menghubungi admin dengan
@@ -1970,7 +1914,7 @@ export default function App() {
                     <p className="winner-note">
                       {analyzedRoles.length === 1
                         ? t.winnerNoteSingle(
-                            historyRoleLabel(
+                            roleDisplayLabel(
                               (result.relevanceWinners.ringkasan ??
                                 result.relevanceWinners.pengalaman) as string,
                               lang,
@@ -1980,11 +1924,11 @@ export default function App() {
                             result.relevanceWinners.pengalaman &&
                             result.relevanceWinners.ringkasan !== result.relevanceWinners.pengalaman
                           ? t.winnerNoteTwo(
-                              historyRoleLabel(result.relevanceWinners.ringkasan, lang),
-                              historyRoleLabel(result.relevanceWinners.pengalaman, lang),
+                              roleDisplayLabel(result.relevanceWinners.ringkasan, lang),
+                              roleDisplayLabel(result.relevanceWinners.pengalaman, lang),
                             )
                           : t.winnerNote(
-                              historyRoleLabel(
+                              roleDisplayLabel(
                                 (result.relevanceWinners.ringkasan ??
                                   result.relevanceWinners.pengalaman) as string,
                                 lang,
@@ -2006,7 +1950,7 @@ export default function App() {
                       {result.roleComparisons.map((rc) => (
                         <li className="role-compare-row" key={rc.role}>
                           <span className="role-compare-role">
-                            {historyRoleLabel(rc.role, lang)}
+                            {roleDisplayLabel(rc.role, lang)}
                           </span>
                           <span className="role-compare-vals">
                             <span
@@ -2056,132 +2000,6 @@ export default function App() {
                     ))}
                   </ol>
                 </div>
-              )}
-
-              {history.length > 0 && (
-                <CollapsibleCard id="history" className="history-card" iconD={I.clock} title={t.historyTitle}>
-
-                  {prevEntry && (() => {
-                    const d = scoreDelta(prevEntry.total, result.total, lang)
-                    const currEntry = entryFromResult(result, analyzedRole, new Date(), analyzedRoles)
-                    // Spanduk sadar-posisi: selisih skor & delta per aspek
-                    // hanya bermakna bila HIMPUNAN posisi targetnya sama
-                    // (sesudah resolusi label; urutan tidak penting). Bila
-                    // berbeda, kedua himpunan posisi disebut eksplisit
-                    // agar "turun" antar-posisi tidak terbaca sebagai CV
-                    // yang memburuk.
-                    const sameRole = historyRoleSetsMatch(
-                      entryRoles(prevEntry),
-                      analyzedRoles,
-                      lang,
-                    )
-                    const prevRoleLabel = entryRoles(prevEntry)
-                      .map((r) => (lang === 'id' ? historyRoleLabel(r) : historyRoleLabel(r, lang)))
-                      .join(', ')
-                    const currRoleLabel = analyzedRoles
-                      .map((r) => (lang === 'id' ? historyRoleLabel(r) : historyRoleLabel(r, lang)))
-                      .join(', ')
-                    const changed = sameRole
-                      ? aspectDeltas(prevEntry, currEntry)
-                          .filter((a) => a.delta !== null && a.delta !== 0)
-                      : []
-                    const compositionChanged = sameRole && compositionDiffers(prevEntry, currEntry)
-                    return (
-                      <div className="compare-box">
-                        <p className="compare-main">
-                          {sameRole ? (
-                            <>
-                              <span className={`delta-badge delta-${d.direction}`}>
-                                <Icon
-                                  d={d.direction === 'naik' ? I.trendUp : d.direction === 'turun' ? I.trendDown : I.minus}
-                                  size={15}
-                                />
-                                {d.word}
-                              </span>
-                              <span>
-                                {t.lastCheck} ({formatHistoryDate(prevEntry.at, lang)}):{' '}
-                                <strong>{prevEntry.total}</strong> → {t.now}:{' '}
-                                <strong>{result.total}</strong> ({d.text})
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="delta-badge delta-tetap">
-                                <Icon d={I.minus} size={15} />
-                                {t.diffRole}
-                              </span>
-                              <span>
-                                {t.lastCheck} ({formatHistoryDate(prevEntry.at, lang)})
-                                {prevRoleLabel ? (
-                                  <> {t.forRole} <strong>{prevRoleLabel}</strong></>
-                                ) : (
-                                  <> {t.noRole}</>
-                                )}
-                                : <strong>{prevEntry.total}</strong> → {t.now}
-                                {currRoleLabel ? (
-                                  <> {t.forRole} <strong>{currRoleLabel}</strong></>
-                                ) : (
-                                  <> {t.noRole}</>
-                                )}
-                                : <strong>{result.total}</strong>
-                              </span>
-                            </>
-                          )}
-                        </p>
-                        {sameRole ? (
-                          changed.length > 0 ? (
-                            <ul className="aspect-deltas">
-                              {changed.map((a) => (
-                                <li key={a.name}>
-                                  <span className="ad-name">{a.name}:</span> {a.previous} → {a.score}{' '}
-                                  <span className={`ad-delta ad-${a.direction}`}>
-                                    ({a.delta !== null && a.delta > 0 ? `+${a.delta}` : a.delta})
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="aspect-deltas-note">{t.aspectsSame}</p>
-                          )
-                        ) : (
-                          <p className="aspect-deltas-note">
-                            {lang === 'en'
-                              ? 'The target position differs from your last check, so the score comparison and per-aspect differences are not shown. The two scores were calculated for different positions.'
-                              : 'Posisi targetnya berbeda dari cek terakhir, jadi perbandingan skor dan selisih per aspek tidak ditampilkan. Kedua skor dihitung untuk posisi yang berbeda.'}
-                          </p>
-                        )}
-                        {compositionChanged && (
-                          <p className="aspect-deltas-note">
-                            {lang === 'en'
-                              ? 'Note: the aspect mix differs from your last check (for example, with or without the Job Match aspect or a target position). The per-aspect differences above are therefore only approximate, but the total score comparison still holds.'
-                              : 'Catatan: komposisi aspeknya berbeda dari cek terakhir (misalnya dengan/tanpa aspek Kecocokan dengan Lowongan atau posisi target). Selisih per aspek di atas jadi hanya perkiraan, tetapi perbandingan total skor tetap berlaku.'}
-                          </p>
-                        )}
-                      </div>
-                    )
-                  })()}
-
-                  <ul className="history-list">
-                    {history.slice(0, 5).map((e, i) => (
-                      <li className="history-row" key={`${e.at}-${i}`}>
-                        <span className="history-date">{formatHistoryDate(e.at, lang)}</span>
-                        <span className="history-score">{e.total}/100</span>
-                        <span className="history-label">{historyVerdictLabel(e.label, lang)}</span>
-                        {e.role && (
-                          <span className="history-role">
-                            {lang === 'id' ? historyRoleLabel(e.role) : historyRoleLabel(e.role, lang)}
-                            {entryRoles(e).length > 1 ? ` +${entryRoles(e).length - 1}` : ''}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-
-                  <p className="history-note">{t.historyNote}</p>
-                  <button className="btn btn-plain history-clear" type="button" onClick={handleClearHistory}>
-                    <Icon d={I.trash} size={15} /> {t.clearHistory}
-                  </button>
-                </CollapsibleCard>
               )}
 
               {result.strengths.length > 0 && (
