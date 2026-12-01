@@ -1659,8 +1659,7 @@ export default function App() {
                 <circle cx="46" cy="46" r="11" fill="#F59E0B" />
                 <path d="M41.3 46.2 L44.4 49.3 L51 42.7" fill="none" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
               </g>
-              <text x="78" y="36" fill="#0F172A" fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="27" fontWeight="700" letterSpacing="-0.025em">ScreeningCV</text>
-              <text x="79" y="54" fill="#64748B" fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="12" fontWeight="500" letterSpacing="0.03em">techip.my.id</text>
+              <text x="78" y="41" fill="#0F172A" fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="27" fontWeight="700" letterSpacing="-0.025em">ScreeningCV</text>
             </svg>
           </a>
           <nav className="topbar-links" aria-label={lang === 'en' ? 'Main navigation' : 'Navigasi utama'}>
