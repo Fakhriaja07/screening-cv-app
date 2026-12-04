@@ -2229,7 +2229,7 @@ const sitemapText = readFileSync(
 check(
   'Artikel SEO: URL artikel terdaftar di sitemap; tautan footer sudah dihapus (keputusan pengguna 2026-11-29)',
   sitemapText.includes(
-    'https://screening-cv-app.vercel.app/artikel/kesalahan-cv-fresh-graduate.html',
+    'https://screeningcv.techip.my.id/artikel/kesalahan-cv-fresh-graduate.html',
   ) &&
     !appTsxText.includes('/artikel/kesalahan-cv-fresh-graduate.html') &&
     !appTsxText.includes('Artikel: Kesalahan CV Fresh Graduate') &&
